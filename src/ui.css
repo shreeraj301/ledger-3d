@@ -27,3 +27,18 @@ body.C[data-page=overview]{overflow:hidden}
 @media(max-width:800px){.bench{top:32%}.C .stage:not(.focused) .camRail .icon{min-width:40px}.stage .pin3{touch-action:none}}
 @media(prefers-reduced-motion:no-preference){.panel3{animation:panelEntry .29s cubic-bezier(.17,.8,.25,1)}.C .requestBox[open],.C .viewbox[open]{animation:appear .23s ease-out}.floorline button,.camRail button,.pending3,.viewbar button,.views3 button{transition:background-color .18s,color .18s,box-shadow .18s,scale .18s}.camRail button:active,.viewbar button:active,.pending3:active{scale:.97}.C .page{animation:appear .28s ease-out}}
 @keyframes panelEntry{from{opacity:0;translate:10px 0}to{opacity:1;translate:0 0}}
+
+.C .guide4,.C .interact4{position:absolute;left:50%;transform:translateX(-50%);background:#fffdf4;color:#243d2e;border:1px solid #e4e5d4;box-shadow:0 3px 22px #26352720;border-radius:32px;display:flex;align-items:center;gap:12px;font-size:13px;white-space:nowrap}
+.C .guide4{top:calc(var(--hh) + 12px);padding:3px 9px}
+.C .guide4 button{color:inherit;gap:5px;padding:10px}
+.C .level4{border-inline:1px solid #dcded2;padding-inline:14px}
+.C .interact4{bottom:164px;background:#234734;color:white;padding:13px 22px;font-weight:700}
+.C .interact4[hidden],.C .clean :is(.guide4,.interact4){display:none}
+.C .stage:has(.guide4) .walk{left:50%;bottom:102px;padding:4px 8px;gap:3px}
+.C .walk button{touch-action:none;width:44px;height:44px}
+.C .stage:has(.guide4) .pending3{display:none}
+.C .stage:has(.guide4) .bottom3{justify-content:center}
+.C dialog.plate4{width:min(680px,94vw)}
+.plate4 svg{display:block;width:100%;max-height:58dvh;background:#faf7ec;border-radius:14px;margin:12px auto}
+.C button:focus-visible{outline:3px solid #d47539;outline-offset:3px}
+@media(max-width:660px){.C .identity .floorline button{padding:9px 6px;font-size:11px;gap:3px}.C .floorline button+button:before{margin-right:3px}.C .identity .floorline{flex-wrap:wrap;max-width:94vw}.C .stage:has(.guide4) .walk{bottom:88px}.C .interact4{bottom:151px}.C .guide4{gap:4px}}
