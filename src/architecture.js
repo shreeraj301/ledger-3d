@@ -5,7 +5,7 @@ const centers=[[sx,1.67,1.62],[5.5,1.24,-4.4],[0,2.54,0],[-4.45,1.34,-4.5],[-5,1
 const T=THREE,V=T.Vector3,PI=Math.PI,clamp=(v,l,h)=>Math.max(l,Math.min(h,v))
 function buildHouse(project=0){
 let seed=842+project,rand=()=>((seed=seed*16807%2147483647)/2147483647),pick=a=>a[Math.floor(rand()*a.length)]
-const root=new T.Group(),batches=new Map(),geos=new Map(),meta=[],materials={},timber=['#bc7944','#ac7651','#945034','#8d5538'][project],honey='#d8a570',pale='#faf0d8',white='#fff8eb',coal='#30342f',brass='#d09443',forest='#537050',stone='#c7c3ae',wall=['#f9efd9','#f3eee2','#cf7b4e','#fff0cf'][project],ink='#4b3527',corner='#906747',terracotta='#bb5731',ash='#787f70',iy=project===1,shah=project===2,goa=project===3
+const root=new T.Group(),batches=new Map(),geos=new Map(),meta=[],materials={},timber=['#bc7944','#80502e','#cf9f6b'][P.palette],honey='#d8a570',pale='#faf0d8',white='#fff8eb',coal='#30342f',brass='#d09443',forest='#537050',stone='#c7c3ae',wall=['#f9efd9','#d6956e','#f2f3ef'][P.palette],ink='#4b3527',corner='#906747',terracotta='#bb5731',ash='#787f70',iy=project===1,shah=project===2,goa=project===3
 let area=-1,level=0,flag='',slot='',tint=1
 function batch(kind){
  const key=[area,level,flag,kind,slot].join('/')
@@ -15,6 +15,7 @@ function batch(kind){
 function geom(key,fn){if(!geos.has(key))geos.set(key,fn());return geos.get(key)}
 const norm=new V(),pt=new V(),color=new T.Color(),mat=new T.Matrix4(),rot=new T.Quaternion(),scale3=new V(),normalMat=new T.Matrix3()
 function put(g,x,y,z,w,h,d,c,k='flat',a=0,round=0){
+ if(c===brass&&k==='flat')k='metal'
  let b=batch(k),count=b.pos.length/3
  if(typeof a==='number')rot.setFromAxisAngle(new V(0,1,0),a);else rot.copy(a)
  mat.compose(pt.set(x,y,z),rot,scale3.set(w,h,d));normalMat.getNormalMatrix(mat)
@@ -23,7 +24,10 @@ function put(g,x,y,z,w,h,d,c,k='flat',a=0,round=0){
  for(let j=0;j<P.count;j++){
   pt.fromBufferAttribute(P,j);norm.fromBufferAttribute(N,j)
   if(round){
-   pt.multiply(scale3);norm.set(clamp(pt.x,-w/2+round,w/2-round),clamp(pt.y,-h/2+round,h/2-round),clamp(pt.z,-d/2+round,d/2-round))
+   // Snap the inner ring to each fillet tangent so large panels keep their flat centres.
+   pt.multiply(scale3)
+   for(const [axis,span] of [['x',w],['y',h],['z',d]])if(Math.abs(pt[axis])<span*.49)pt[axis]=Math.sign(pt[axis])*(span/2-round)
+   norm.set(clamp(pt.x,-w/2+round,w/2-round),clamp(pt.y,-h/2+round,h/2-round),clamp(pt.z,-d/2+round,d/2-round))
    pt.sub(norm).normalize().multiplyScalar(round);let q=norm.clone();norm.copy(pt).normalize().applyQuaternion(rot);pt.add(q).applyQuaternion(rot);pt.x+=x;pt.y+=y;pt.z+=z
   }else{pt.applyMatrix4(mat);norm.applyMatrix3(normalMat).normalize()}
   b.pos.push(pt.x,pt.y,pt.z);b.norm.push(norm.x,norm.y,norm.z)
@@ -37,7 +41,7 @@ function put(g,x,y,z,w,h,d,c,k='flat',a=0,round=0){
  if(g.index)for(let j of g.index.array)b.idx.push(count+j);else for(let j=0;j<P.count;j++)b.idx.push(count+j)
 }
 function box(x,y,z,w,h,d,c=wall,k='flat',a=0,r=0){
- r=Math.min(r,w*.44,h*.44,d*.44);put(geom(r?'soft':'box',()=>new T.BoxGeometry(1,1,1,...(r?[5,5,5]:[]))),x,y,z,w,h,d,c,k,a,r)
+ r=Math.min(r,w*.44,h*.44,d*.44);put(geom(r?'soft':'box',()=>new T.BoxGeometry(1,1,1,...(r?[3,3,3]:[]))),x,y,z,w,h,d,c,k,a,r)
 }
 const wood=(x,y,z,w,h,d,c=timber,a=0,r=0)=>box(x,y,z,w,h,d,c,'wood',a,r)
 function disk(x,y,z,r,h,c,k='flat',ratio=1,n=20){put(geom('disk'+ratio+n,()=>new T.CylinderGeometry(ratio,1,1,n)),x,y,z,r,h,r,c,k)}
@@ -61,13 +65,18 @@ function crown(x,y,z,s){
  for(let j=0;j<16;j++){
  let a=j*2.4,r=Math.sqrt(j/16)*.94*s,u=x+Math.sin(a)*r,v=y+(rand()-.4)*.52*s+.5*(s-r),w=z+Math.cos(a)*r
  egg(u,v,w,.43*s,.38*s,.45*s,pick(colors),a,0)
- for(let l=0;l<12;l++){let t=l*2.4,b=rand()*.5*s
- egg(u+Math.sin(t)*b,v+rand()*.48*s,w+Math.cos(t)*b,.16*s,.12*s,.23*s,pick(colors),t,0)}
+ for(let l=0;l<6;l++){let t=l*2.4,b=rand()*.5*s
+ put(geom('leaf',()=>new T.OctahedronGeometry(1)),u+Math.sin(t)*b,v+rand()*.48*s,w+Math.cos(t)*b,.15*s,.118*s,.29*s,pick(colors),'flat',t)}
  }}
 function tree(x,y,z,h){
  rod(x,y,z,x+.14,y+h*.58,z,h*.042,ink,'wood',.52)
  for(let j=0;j<7;j++){let a=j*2.4,l=h*(.14+rand()*.14),u=x+Math.cos(a)*l,v=y+h*(.61+rand()*.27),w=z+Math.sin(a)*l
- rod(x+.08,y+h*.34,z,u,v,w,h*.019,corner,'wood',.32);crown(u,v,w,h*.15)}
+ rod(x+.08,y+h*.34,z,u,v,w,h*.019,corner,'wood',.32);crown(u,v,w,h*.164)
+ if(!x){for(let k=0;k<15;k++){
+ const b=k*2.4,dx=Math.sin(b)*.49,dz=Math.cos(b)*.49
+ egg(u+dx,v-.27,w+dz,.042,.021,.167,pick(['#628539','#b1ac3a','#405f35']),b,0)
+ if(!(k%6))egg(u+dx,v-.384,w+dz,.058,.103,.064,'#d8962b',b,0)
+ }}}
 }
 function chair(x,y,z,a=0,c=timber){
  const piece=(u,v,w,l,h,d,col,kind='wood',r=0)=>box(x+u*Math.cos(a)+w*Math.sin(a),y+v,z+w*Math.cos(a)-u*Math.sin(a),l,h,d,col,kind,a,r)
@@ -131,8 +140,17 @@ function door(x,z,w,label,angle=-1){
  flag=key
  const body=block(x,z,w-.12,.068,2.25,y,label)
  wood(x,y+1.126,z,w-.12,2.25,.068,honey,0,.012)
+ for(let k=0;k<8;k++){
+  const px=hinge+.06+(k+.5)*(w-.12)/8
+  wood(px,y+1.126,z+.035,(w-.12)/8-.006,2.22,.011,['#d19a61','#cb9258','#c98b55','#d49a61'][k%4])
+ }
+ for(let zOffset of [-.054,.054]){
+  box(x+w/2-.21,y+1.03,z+zOffset,.078,.54,.026,ink)
+  for(let v of [.848,1.212])rod(x+w/2-.21,y+v,z+zOffset,x+w/2-.21,y+v,z+zOffset*2,.017,brass,'metal')
+  rod(x+w/2-.21,y+.81,z+zOffset*2,x+w/2-.21,y+1.25,z+zOffset*2,.021,brass,'metal')
+ }
  for(let i=1;i<8;i++)wood(hinge+.06+i*(w-.12)/8,y+1.13,z,.009,2.2,.072,corner)
- for(let t of [-1,1])wood(x+w/2-.21,y+1.03,z+t*.058,.05,.42,.06,brass)
+ 
  doors.push({key,body,label,x:hinge+.06,z,w:w-.12,y,angle,open:false,v:0})
  flag=old
 }
@@ -260,7 +278,9 @@ for(level=0;level<2;level++){
  partition(3.32,6.41,.64,.18)
  screen(5.18,6.41,3.08,.03)
  partition(7.27,6.41,1.1,.18)
- for(let i=0;i<12;i++)wood(3.78+i*.245,level*F+1.475,6.55,.058,2.95,.14)
+ const fins=[12,9,16][P.facade||0]
+ for(let i=0;i<fins;i++)wood(3.78+i*2.72/(fins-1),level*F+1.475,6.65,.058,2.95,[.14,.28,.41][P.facade||0],timber,P.facade===1?.57:0)
+ if(P.facade===2){wood(-2.76,level*F+2.79,6.92,7.67,.127,1.15);for(let j=0;j<4;j++)wood(-6.48+j*2.46,level*F+1.43,7.36,.08,2.86,.08)}
  flag=''
 }
 level=0
@@ -452,6 +472,136 @@ for(let x of [-4.88,4.88])box(x,F*2-.1,0,6.36,.2,13.16,wall,'stone')
 for(let z of [-4.14,4.14])box(0,F*2-.1,z,3.4,.2,4.88,wall,'stone')
 for(let x of [-8,8])box(x,6.49,0,.12,.38,13.16,wall)
 for(let z of [-6.52,6.52])box(0,6.49,z,15.88,.38,.12,wall)
+// Cut edges, tactile joinery and a courtyard in its neighbourhood.
+level=0;area=-1;flag='trim'
+box(0,-.65,0,19.73,.18,17.33,corner,'wood',0,.078)
+box(0,-.55,0,19.67,.025,17.27,brass)
+box(0,-.755,0,19.34,.064,17.04,ink,'wood')
+for(let i=0;i<16;i++)box(-7+i*.13,-.642,8.674,.018,i%5?.04:.106,.012,pale)
+flag='';area=0;slot='step'
+for(let i=0;i<18;i++){
+ let y=(i+1)*rise,z=toe-(i+.5)*run
+ wood(sx,y+.002,z+.105,1.45,.004,.008,corner)
+ for(let x of [4.03,5.37])disk(x,y+.002,z-.067,.018,.006,brass,'metal',1,8)
+}
+slot='';area=3
+for(let j=0;j<4;j++){
+ let x=-3.8+.123*j
+ disk(x,1.12,-4.09,.052,.24,[pale,honey,forest,white][j],'stone',.93,12)
+ disk(x,1.26,-4.09,.055,.04,timber,'wood',1,12)
+}
+for(let j=0;j<2;j++)for(let i=0;i<9;i++)box(-5.81+i*.325,1.16+.332*j,-6.29,.317,.322,.025,pick(['#84a796','#709785','#a2b7a0']),'stone')
+area=5
+for(let j of [-1,1])for(let i of [-1,1]){
+ let x=-.95+i*.46,z=-4.4+.31*j
+ disk(x,.791,z,.115,.012,'#abc2b0','stone')
+ for(let k of [-1,1])box(x+k*.208,.77,z,.017,.017,.24,brass,'metal')
+ disk(x+.14,.85,z-j*.19,.045,.18,'#86ab9d','glass',1.15,10)
+}
+area=4
+for(let z of [.44,4.24])for(let j=0;j<44;j++)box(-5.93+j*.063,.012,z,.021,.008,.142,white,'linen',.07*Math.sin(j))
+for(let i=0;i<4;i++){
+ disk(-4+i*.16,.69,-1.62,.073,.32,pick([white,terracotta,forest]),'stone',.62)
+ disk(-4+i*.16,.89,-1.62,.043,.08,corner,'wood')
+}
+area=1;flag='existing'
+for(let i=0;i<4;i++)box(5.05,.769+i*.014,-3.94,.32,.013,.23,i%2?white:honey,'flat',.12*i)
+disk(6.37,.832,-4.03,.062,.149,forest,'stone')
+rod(6.37,.79,-4,6.42,1.02,-3.98,.009,brass)
+flag='proposal'
+for(let i=0;i<32;i++){
+ const a=PI*i/16
+ egg(5.47+Math.sin(a)*.32,.023,-3.88+Math.cos(a)*.32,.035,.012,.066,i%2?pale:brass,a,0)
+}
+flag='';area=2
+for(let j of [-1,1]){
+ box(0,.003,j*1.567,3.17,.006,.032,ink)
+ box(j*1.567,.003,0,.032,.006,3.17,ink)
+ for(let i=0;i<17;i++)box(j*1.567,.007,-1.5+i*.18,.034,.006,.014,brass)
+}
+for(let j=0;j<23;j++){
+ let a=j*2.42,r=.34+rand()*.97
+ egg(Math.sin(a)*r,.009,Math.cos(a)*r,.033,.009,.088,pick([honey,forest,'#b79b34']),a+.89,0)
+}
+level=1;area=6
+for(let i=0;i<8;i++)box(-5.78,F+.74,1.674+i*.044,2.02,.006,.008,pale,'linen')
+area=7
+wood(6.79,F+.632,-4.66,1.47,.055,.328,honey)
+disk(6.44,F+.776,-4.66,.068,.23,forest,'stone',.75)
+disk(6.44,F+.91,-4.66,.038,.047,brass,'metal')
+area=-1;level=0;flag='facade'
+for(let j=0;j<2;j++){
+ box(0,F*(j+1)-.14,6.64,16.46,.17,.78,pale,'stone')
+ wood(0,F*(j+1)-.234,6.64,16.46,.042,.78,corner)
+ for(let i=0;i<26;i++)wood(-7.93+i*.635,F*(j+1)-.29,6.73,.076,.08,.65,timber)
+ for(let x of [-7.16,1.28,3.31,7.27]){
+  wood(x,j*F+1.9,6.54,.183,.49,.072,ink)
+  box(x,j*F+1.92,6.6,.103,.32,.093,'#ffdb88','lamp')
+ }
+}
+flag='site'
+// Brass reveal and stepped porch, visible when entering from the lane.
+for(let x of [1.53,3.07]){
+ wood(x,1.22,6.55,.08,2.44,.12,corner)
+ box(x,1.22,6.62,.018,2.32,.018,brass)
+}
+wood(2.3,2.44,6.55,1.62,.08,.12,corner)
+box(2.3,.012,6.76,1.45,.024,.48,ash,'stone')
+box(2.3,.015,7.27,1.26,.028,.52,'#bd9061','linen')
+for(let i=0;i<25;i++)box(1.715+i*.049,.031,7.27,.013,.006,.484,i%4?corner:ink)
+for(let x of [.74,3.87])plant(x,-.18,7.12,1.55)
+for(let i=0;i<6;i++){
+ let x=1.745+i*.22
+ rod(x,2.75,7.47,x,2.93,7.47,.008,ink)
+ disk(x,2.71,7.47,.065,.118,'#f7c462','lamp',.46,10)
+}
+// Driveway, planted forecourt, open slatted gate, brass lanterns and street verge.
+for(let side of [-1,1]){
+ box(9.87*side,.54,0,.2,1.5,17.54,wall,'stone')
+ box(9.87*side,1.31,0,.24,.065,17.54,corner,'stone')
+}
+box(0,.48,-8.65,19.74,1.4,.22,wall,'stone')
+for(let [x,w] of [[-4.43,10.83],[6.72,6.28]]){
+ box(x,.263,8.63,w,.94,.23,wall,'stone')
+ wood(x,.76,8.63,w,.065,.256,corner)
+ for(let j=0;j<Math.floor(w/.17);j++)wood(x-w/2+.07+j*.17,1.01,8.63,.058,.5,.092,timber,.34)
+ wood(x,1.26,8.63,w,.038,.11,ink)
+}
+for(let x of [.99,3.61]){
+ box(x,.74,8.65,.37,1.95,.37,wall,'stone')
+ box(x,1.88,8.65,.23,.34,.23,'#ffe391','lamp')
+ for(let y of [1.73,2.075])box(x,y,8.65,.32,.06,.32,ink)
+}
+for(let j=0;j<6;j++)box(2.3,-.024,8.79+.48*j,2.48,.04,.454,'#cbb89b','stone')
+floors.push({x:2.3,z:10,w:2.12,d:3,y:0,area:2})
+box(0,-.23,9.9,21,.21,2.6,'#c5c2ac','stone')
+for(let i=-6;i<=6;i++)box(i*1.62,-.075,11.09,1.59,.116,.23,pale,'stone')
+for(let x of [-8.4,-5.8,6.67,9.15]){
+ disk(x,.155,9.65,.39,.57,'#bd653f','stone',1.3)
+ for(let i=0;i<22;i++){
+ let a=i*2.4,r=.37+.48*rand()
+ egg(x+Math.sin(a)*r,.65+rand()*.41,9.65+Math.cos(a)*r,.33,.26,.31,i%5?'#657d40':'#b05552',a,0)
+ }
+}
+flag='horizon'
+box(0,-.31,0,110,.16,110,'#93a379','stone')
+box(0,-.193,14.12,100,.056,6.2,'#908e81','stone')
+for(let i=-9;i<10;i++)box(i*3,-.16,14,1.42,.02,.084,pale)
+for(let j=0;j<18;j++){
+ let a=j*PI/9,r=23+rand()*5,x=Math.sin(a)*r,z=Math.cos(a)*r,h=3+rand()*6
+ box(x,h/2-.19,z,7.6,h,6.8,pick(['#decba8','#cfb89b','#e9e4ca']),'stone')
+ box(x,h-.14,z,7.8,.18,7,white,'stone')
+ for(let y=1;y<h-1;y+=2.48)for(let u of [-2,0,2]){
+  box(x+u,y,z-Math.sign(z)*3.405,1.26,1.29,.075,'#657970')
+  box(x-Math.sign(x)*3.805,y,z+u,.066,1.29,1.26,'#657970')
+ }
+ const tx=x*.72,tz=z*.72
+ if(tz>10&&tz<17)continue
+ rod(tx,-.24,tz,tx+.22,h*.75,tz,.21,corner,'wood',.46)
+ for(let k=0;k<16;k++)egg(tx+Math.sin(k*2.4)*1.66,h*.7+rand()*2.16,tz+Math.cos(k*2.4)*1.66,1.48,1.5,1.38,pick(['#6c803e','#91a366','#4e713e','#8fa04a']),k,0)
+}
+flag=''
+
 return {floors,solids,doors,items}
 }
 
@@ -464,6 +614,7 @@ for(let [key,b] of batches){
  if(!materials[mkey]){
  let opts={vertexColors:true,side:T.FrontSide,map:textures[b.kind]||null}
  let mat=b.kind==='shade'?new T.MeshBasicMaterial({...opts,transparent:true,depthWrite:false,opacity:.63}):new T.MeshStandardMaterial({...opts,roughness:b.kind==='wood'?.63:.88,metalness:.015})
+ if(b.kind==='metal'){mat.roughness=.32;mat.metalness=.41}
  if(b.kind==='glass'){mat.transparent=true;mat.opacity=.27;mat.depthWrite=false;mat.side=T.DoubleSide}
  materials[mkey]=mat
  }

@@ -8,15 +8,15 @@ function makeTextures(){
  let pixels=ctx.createImageData(256,256)
  for(let j=0;j<256;j++)for(let i=0;i<256;i++){
  let z=j+1.15*Math.sin(i*.049)+.84*Math.sin(i*.0245+j*.05)
- let v=kind==='wood'?222+12*Math.sin(z*1.4)+13*Math.cos(z*.38)+r()*13:kind==='linen'?208+(i%3?9:21)+(j%3?10:0)+r()*17:236+16*r()+3*Math.sin(.07*i+.11*j)
+ let v=kind==='wood'?222+12*Math.sin(z*1.4)+13*Math.cos(z*.38)+r()*13:kind==='linen'?208+(i%3?9:21)+(j%3?10:0)+r()*17:233+16*r()+4*Math.sin(.07*i+.11*j)-15*Math.pow(Math.max(0,Math.cos(.064*j+.034*i+Math.sin(.083*i)+.23*Math.sin(.14*j))),12)
  pixels.data.set([v,v,v,255],4*(j*256+i))}
  ctx.putImageData(pixels,0,0)}
  let tex=new T.CanvasTexture(c);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=2;textures[kind]=tex
  }}
 const engine=(()=>{
- let taskLamp,sim,R,S,house,cam,ortho,pers,base,light,fill,glow,sky,observer,host,canvas,pins=[],oldProject=-1,frame=0,tLast=0,screenW=1,screenH=1,ratio=1,limit=1.55,dirty=true,lightDirty=true,previous='',hot=-1,pending=false,saved=null,performanceLog=[],renderCount=0,lastUpdate=0
+ let altarLamp,taskLamp,sim,R,S,house,cam,ortho,pers,base,light,fill,glow,sky,observer,host,canvas,pins=[],oldProject=-1,frame=0,tLast=0,screenW=1,screenH=1,ratio=1,limit=1.55,dirty=true,lightDirty=true,previous='',hot=-1,pending=false,saved=null,performanceLog=[],renderCount=0,lastUpdate=0
  const vec=new V(),ray=new T.Raycaster(),target={az:.53,el:.64,x:0,y:1.03,z:0,w:32.4},now={...target},motion=matchMedia('(prefers-reduced-motion: reduce)'),points=new Map()
- let soft=false,dragRatio=1,deferred=0,spread=0,layoutShift=0,offset=0,shiftGoal=0,lightProgress=1,lightFrom=null,lightGoal=null,lastLight=-1,start,travel,velocity=[0,0],cut=new T.Plane(new V(0,0,-1),0)
+ let walkRoom=-1,soft=false,dragRatio=1,deferred=0,spread=0,layoutShift=0,offset=0,shiftGoal=0,lightProgress=1,lightFrom=null,lightGoal=null,lastLight=-1,start,travel,velocity=[0,0],cut=new T.Plane(new V(0,0,-1),0)
  function make(){
   canvas=document.createElement('canvas');canvas.setAttribute('aria-label','Interactive architectural model. Drag to orbit, use the wheel to zoom.');canvas.tabIndex=0
   R=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'})?new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false}):canvasRenderer(canvas)
@@ -31,6 +31,7 @@ const engine=(()=>{
   light.shadow.mapSize.set(2048,2048);light.shadow.bias=-.00025;light.shadow.normalBias=.021;light.shadow.radius=3
   fill=new T.DirectionalLight(0xe8f3ff,.58);fill.position.set(4,8,-5);S.add(fill)
   glow=new T.PointLight(0xffc37b,0,11,1.8);glow.position.set(-2.22,2.57,0);S.add(glow);taskLamp=new T.PointLight(0xffd599,0,6,1.65);taskLamp.position.set(-.95,1.83,-4.4);S.add(taskLamp)
+  altarLamp=new T.PointLight(0xffad52,0,6,1.65);altarLamp.position.set(5.47,1.88,-4.92);S.add(altarLamp)
   base=new T.Mesh(new T.PlaneGeometry(160,160),new T.ShadowMaterial({color:0x39432b,opacity:.21}));base.rotation.x=-PI/2;base.position.y=-.74;base.receiveShadow=true;S.add(base)
   observer=new ResizeObserver(resize)
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(host?.isConnected)host.classList.add('lost')})
@@ -55,6 +56,9 @@ const engine=(()=>{
  lightProgress=0;lightFrom={pos:light.position.clone(),sun:light.color.clone(),sky:sky.color.clone(),power:light.intensity,ambient:sky.intensity,glow:glow.intensity}
  }else lightProgress=1
  let [[x,y,z],lc,power,hc,amb]=[[[-15,13,9],0xffdfa3,2.48,0xfff9f0,1.23],[[-8,17,9],0xffedd2,2.19,0xfffcfa,1.35],[[14,9,6],0xffb160,3.05,0xffe4c2,1.09],[[8,14,-9],0xa5bfff,.67,0x8da1c9,.62]][sunTime]
+ const t=clamp((hour-6)/13,0,1)
+ if(sunTime!==3){x=-18*Math.cos(t*PI);y=4+15*Math.sin(t*PI);z=6+5*Math.sin(t*PI)}
+ S.fog=mode===5?new T.Fog([0xffebc6,0xc9e3e7,0xf1c49d,0x283a52][sunTime],10,36):null
  light.position.set(x,y,z);light.color.set(lc);light.intensity=power*.49;sky.color.set(hc);sky.intensity=amb*.42
  fill.intensity=sunTime==3?.09:.18;glow.intensity=[.15,0,.75,2.8][sunTime]
  if(house.materials.lamp)house.materials.lamp.emissive.set(sunTime==3?0xffac46:0x603410)
@@ -67,7 +71,7 @@ const engine=(()=>{
  let key=[mode,project,upper,showPuja(),section,quality,current,JSON.stringify(finishes),Math.sin(now.az)>.19,Math.sin(now.az)<-.19,Math.cos(now.az)<-.22,now.el>.98,now.el<1.25,Math.cos(now.az)>0].join('|')
  if(previous===key)return
  previous=key
- cut.constant=section;base.visible=![2,4,6].includes(mode)
+ S.fog=mode===5?new T.Fog([0xffebc6,0xc9e3e7,0xf1c49d,0x283a52][sunTime],10,36):null;cut.constant=section;base.visible=![2,4,6].includes(mode)
  R.clippingPlanes=mode===4?[cut]:[]
  for(let m of house.meta){
  let {level:l,area:a,flag:f,slot,kind}=m.userData
@@ -77,11 +81,14 @@ const engine=(()=>{
  if(mode===2)on=upper?l===1:l===0
  if(mode===5||mode===6)on=l===Number(current>=6);if(sim&&mode===5)on=true
  if(l===0&&upper&&mode===0)on=true
+ if(f==='site')on=mode===1||mode===5
+ if(f==='horizon')on=mode===5
+ if(f==='trim')on=[0,1,3].includes(mode)
  if(f==='proposal')on=on&&showPuja()
  if(sim&&f==='seat8'&&showPuja())on=false
  if(f==='existing')on=on&&!showPuja()
  if(f==='tree'&&mode===2)on=false
- if(f==='facade'&&![1,3].includes(mode))on=false
+ if(f==='facade'&&![1,3,5].includes(mode))on=false
  if(mode===6&&a!==current)on=false
  if(sim&&mode===6&&current===7&&a===6&&l===1&&m.userData.kind==='stone')on=true
  if(!sim&&current>=0&&[0,6].includes(mode)){
@@ -104,6 +111,13 @@ const engine=(()=>{
  if(a===0&&l===0&&kind==='stone'&&!f&&mode===0)on=true
  }
  if(sim&&mode===6&&current!==1&&a===current&&f==='divide')on=true
+ if(sim&&[0,6].includes(mode)&&current>=0){
+  if([3,5].includes(current)&&f==='tree')on=false
+  if(current===3&&a===4&&kind!=='stone')on=false
+  if([6,7].includes(current)&&l===1&&(f==='divide'||f.startsWith('door')))on=false
+  if([6,7].includes(current)&&l===0&&a!==0)on=false
+  if(current===0&&a===1&&f==='divide')on=false
+ }
  m.scale.y=!sim&&f==='divide'&&[0,2].includes(mode)?.39:1;
  if(sim&&mode===0&&l===0&&f==='divide'&&Math.cos(now.az)>0&&now.el<1.25)m.scale.y=.29
  if(sim&&mode===0&&l===0&&a===1&&f.startsWith('door')&&Math.cos(now.az)>0&&now.el<1.25)on=false
@@ -115,18 +129,24 @@ const engine=(()=>{
  }
  function refresh(){
  frame=0
- if(!R||!host?.isConnected||R.getContext().isContextLost())return
- let time=performance.now(),dt=tLast?clamp((time-tLast)/1000,.002,.12):1/60,alpha=motion.matches?1:1-Math.exp(-dt*(points.size?34:11))
+ if(!R||!house||!host?.isConnected||R.getContext().isContextLost())return
+ let time=performance.now(),dt=tLast?clamp((time-tLast)/1000,.002,.12):1/60,alpha=motion.matches||soft?1:1-Math.exp(-dt*(points.size?34:11))
  if(tLast&&time-tLast<450)performanceLog.push(time-tLast)
  if(performanceLog.length>100)performanceLog.shift()
  tLast=time
  if(!points.size&&!motion.matches&&mode!==2&&(Math.abs(velocity[0])+Math.abs(velocity[1])>.0003)){
  target.az+=velocity[0]*dt*52;target.el=clamp(target.el+velocity[1]*dt*52,mode===5?-.98:.055,1.55);velocity[0]*=Math.exp(-dt*8);velocity[1]*=Math.exp(-dt*8)}
- let moving=false
+ let moving=false,cameraChanged=false
  if(sim&&mode===5){
   if(pop.open)sim.stop()
   moving=sim.tick(dt,target.az)
-  const p=sim.player
+  const p=sim.player;footfalls(p)
+  const here=host.parentNode.querySelector('.here')
+  walkRoom=walkSpace(p.x,p.y,p.z)
+  if(here){
+   const name=walkRoom<0?'Entrance':labelNames()[walkRoom]
+   if(here.textContent!==name)here.textContent=name
+  }
   target.x=now.x=p.x;target.z=now.z=p.z;target.y=now.y=p.eye
   const b=sim.nearest(target.az),button=host.parentNode.querySelector('.interact4')
   if(button){
@@ -141,7 +161,7 @@ const engine=(()=>{
   }
  }
  if(mode===5&&spread){spread=0;for(let m of house.meta)m.position.y=0}
- let toSpread=mode===3?2.74:0,phase=motion.matches?1:1-Math.exp(-dt*7.8)
+ let toSpread=mode===3?2.74:0,phase=motion.matches||soft?1:1-Math.exp(-dt*7.8)
  if(Math.abs(toSpread-spread)>.001){
   spread+=phase*(toSpread-spread)
   if(Math.abs(toSpread-spread)<.002)spread=toSpread
@@ -149,9 +169,9 @@ const engine=(()=>{
   if(!soft||spread===toSpread)R.shadowMap.needsUpdate=true
   moving=true
  }
- const toShift=current>=0&&!clean?1:0
+ const toShift=current>=0&&!clean&&!(collapsed&&mode===5)?1:0
  if(Math.abs(toShift-layoutShift)>.0003){layoutShift+=alpha*(toShift-layoutShift);moving=true}else layoutShift=toShift
- for(let k in target){let d=target[k]-now[k];if(Math.abs(d)>(soft?.001:.00015)){moving=true;now[k]+=d*alpha}else now[k]=target[k]}
+ for(let k in target){let d=target[k]-now[k];if(Math.abs(d)>(soft?.001:.00015)){moving=true;cameraChanged=true;now[k]+=d*alpha}else now[k]=target[k]}
  if(!quality&&!soft&&moving&&performanceLog.length>14&&time-lastUpdate>1700){
  let mean=performanceLog.slice(-12).reduce((a,b)=>a+b,0)/12
  if(mean>24&&ratio>.8){limit=Math.max(.74,ratio*.82);lastUpdate=time;resize()}
@@ -165,8 +185,8 @@ const engine=(()=>{
  light.intensity=T.MathUtils.lerp(lightFrom.power,lightGoal.power,v);sky.intensity=T.MathUtils.lerp(lightFrom.ambient,lightGoal.ambient,v);glow.intensity=T.MathUtils.lerp(lightFrom.glow,lightGoal.glow,v)
  R.shadowMap.needsUpdate=true;moving=true
  }
- if(soft&&!motion.matches&&(moving||points.size)){
-  if(dragRatio===1){dragRatio=Math.min(.62,660/screenW/ratio);R.setPixelRatio(ratio*dragRatio)}
+ if(soft&&(points.size||mode===5&&moving||cameraChanged&&!motion.matches&&velocity.some(Boolean))){
+  if(dragRatio===1){dragRatio=Math.min(.63,560/screenW/ratio);R.setPixelRatio(ratio*dragRatio)}
   clearTimeout(deferred);deferred=setTimeout(()=>{dragRatio=1;R.setPixelRatio(ratio);R.shadowMap.needsUpdate=true;wake()},270)
  }
  sync()
@@ -183,18 +203,28 @@ const engine=(()=>{
   cam.lookAt(now.x-Math.sin(now.az)*Math.cos(now.el),y-Math.sin(now.el),now.z-Math.cos(now.az)*Math.cos(now.el))
  }
  cam.updateProjectionMatrix();cam.updateMatrixWorld()
- taskLamp.intensity=!project&&roomLight&&(mode===5||!upper)?3.7:0
+ taskLamp.intensity=(mode===5||!upper)?[.32,0,1.65,4.4][sunTime]:0
+ altarLamp.intensity=showPuja()&&(mode===5||!upper)?[1.1,.65,1.8,3.32][sunTime]:0
  if(cam===pers){
   cam.clearViewOffset()
   if(side)cam.setViewOffset(screenW,screenH,side/2,0,screenW,screenH)
   else if(screenW<=800)cam.setViewOffset(screenW,screenH,0,layoutShift*.14*screenH,screenW,screenH)
   cam.updateProjectionMatrix()
  }
+ const wipe=split&&host.parentNode.querySelector('.wipe')
+ if(wipe&&current===1){
+  compare=true;sync();R.render(S,cam)
+  wipe.width=canvas.width;wipe.height=canvas.height;wipe.getContext('2d').drawImage(canvas,0,0)
+  compare=false;sync()
+ }
+ if(!soft&&!motion.matches&&mode!==2&&!split){
+  for(const mesh of house.meta)if(mesh.userData.flag==='tree'&&mesh.userData.kind==='flat')mesh.rotation.z=Math.sin(time*.0015)*.009
+ }
  R.render(S,cam);renderCount++
  const dir=document.querySelector('.needle');if(dir)dir.style.transform='rotate('+(-now.az)+'rad)'
  
  pinPositions()
- if(moving)wake()
+ if(moving&&(!soft||mode===5||lightProgress<1))wake()
  else{tLast=0;velocity=[0,0]}
  }
  function wake(){if(R&&!frame&&host?.isConnected)frame=requestAnimationFrame(refresh)}
@@ -260,7 +290,7 @@ const engine=(()=>{
  }else if(e.buttons===2||e.buttons===4||e.shiftKey||mode===2)pan(dx,dy)
  else{
  let k=mode===5?-.0057:.0062
- velocity=[clamp(-dx*k,-.06,.06),clamp(dy*k,-.05,.05)]
+ velocity=soft?[0,0]:[clamp(-dx*k,-.06,.06),clamp(dy*k,-.05,.05)]
  target.az-=dx*k;target.el=clamp(target.el+dy*k,mode===5?-.98:.06,1.565);wake()
  }}
  canvas.onpointercancel=()=>{points.clear();velocity=[0,0];canvas.classList.remove('grabbing')}
@@ -288,8 +318,8 @@ const engine=(()=>{
  let to=homePose()
  if(sim&&m!==5){sim.stop();sim.reset()}
  if(!project&&m===5){
- let q=entryWalk?[2.3,0,7.92,0]:poses[current<0?4:current]
- entryWalk=false;sim?.place(q)
+ let q=entryWalk?[2.3,0,10.32,0]:poses[current<0?4:current]
+ entryWalk=false;sim?.reset();sim?.place(q)
  set({x:q[0],y:q[1]+1.58,z:q[2],az:q[3],el:.095,w:current===1?17.8:15.2},true)
  return
  }
@@ -303,7 +333,13 @@ const engine=(()=>{
  }else if(current>=0){
  let i=current,[x,y,z]=anchors[i];Object.assign(to,{x,y:i===2?1.17:y,z,az:[.87,.21,.61,.4,.57,.06,.32,.21][i],el:.59,w:i===0?9.25:i===1?7.32:7.98})
  }
- if(!project){if(m===2)to.w=innerWidth<800?24:29;else if(m===3)to.w=34;else if(m===1||m===4)to.w=33;else if(current>=0)to.w=current===1?8.55:11.2}
+ if(current>=0&&m!==5){
+  to.el=[.66,.61,.73,.69,.68,.68,.7,.73][current]
+  if(current===3)to.az=.13
+  if(current===5)to.az=-.16
+  if(current===6)to.z=1.38
+ }
+ if(!project){if(m===2)to.w=innerWidth<800?24:29;else if(m===3)to.w=34;else if(m===1||m===4)to.w=33;else if(current>=0)to.w=[10.2,7.65,10.8,8.7,10.6,8.2,9.65,8.8][current]}
  set(to,instant)
  }
  function move(k){if(sim&&mode===5){sim.pulse(k);wake();return}
@@ -331,7 +367,9 @@ const engine=(()=>{
  }
  window.addEventListener('keyup',e=>press(e.key.toLowerCase(),false))
  window.addEventListener('blur',()=>{sim?.stop();wake()})
- function interact(reset=false){if(!sim)return;if(reset){sim.reset();sim.place([2.3,0,7.92]);set({az:0,el:.095},true)}else sim.action(target.az);wake()}
- return {pose,bookmark,setBookmark,stop,layout:()=>house?.layout,press,interact,mount,invalidate,wake,resize,fit,set,pan,zoomBy,move,orbit,remember,restore,stats}
+ function interact(reset=false){if(!sim)return;if(reset){sim.reset();sim.place([2.3,0,10.32]);set({az:0,el:.095},true)}else sim.action(target.az);wake()}
+ function reload(){if(house){S.remove(house.root);house.meta.forEach(m=>m.geometry.dispose());Object.values(house.materials).forEach(m=>m.dispose());house=null;sim=null}oldProject=-1;previous='';saved=null;roomLight=false}
+ function relocate(){if(mode===5&&sim)sim.place([target.x,target.y-1.58,target.z])}
+ return {walkRoom:()=>walkRoom,reload,relocate,pose,bookmark,setBookmark,stop,layout:()=>house?.layout,press,interact,mount,invalidate,wake,resize,fit,set,pan,zoomBy,move,orbit,remember,restore,stats}
 })()
 
