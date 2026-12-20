@@ -1,28 +1,32 @@
 # Ledger 3D · Habitat
 
-An interactive architectural review prototype for architects and homeowners. The Mehta residence demonstrates room selection, drawing revisions, design changes, approvals and project records. Three additional homes are illustrative model studies.
+Open `index.html` in a modern browser. This standalone Mehta residence preview embeds the house, drawings, example records, images, fonts and Three.js. It prefers WebGL 2 and includes a slower software renderer.
 
-## Preview
+## Try the review
 
-Open `index.html` directly in a WebGL-capable browser or serve the repository root with `python3 -m http.server 8000`. All runtime assets are embedded. The prototype uses sample data and keeps edits in the current session.
+1. Select **Study** in the house or the Spaces menu. Switch between Study and Puja room without moving the camera.
+2. Inspect the approved ground floor A-101 Rev B and the draft study wall ID-05. Open **Review change**.
+3. Choose **Homeowner preview**. Ask a question, request changes or approve by name with explicit fee and time consent.
+4. Check **Record** and the marker on the house. A question keeps the review pending. A return keeps the study and withdraws the proposed fee. Approval leaves the drawing revisions outstanding. The A-301 staircase review stays independent.
+5. Use **Record → Reset local preview** to try a different response.
 
-Drag to orbit, Shift-drag to pan and scroll to zoom. Choose a space to see its drawings and finishes. The question mark opens camera controls, graphics settings and an orbit performance test.
+Responses and camera settings use local browser storage when available. No response, invoice or drawing is sent to a server. The model and sheets are illustrative. The original project snapshot comes from Ledger at `cdae499f563c768bee4209596d5db1379f35d082`. The puja request uses the two sheets in its affected list.
 
 ## Development
 
-Edit the files under `src/`. Rebuild the tracked `index.html` from the repository root with Python 3.
+Edit the files under `src/` and regenerate the tracked `index.html` from the repository root with Python 3. Run the review checks with Node.js.
 
 ```sh
-(cd src && python3 build.py)
+python3 src/build.py
+node src/review.test.cjs
+git diff --exit-code -- index.html
 ```
 
-Commit the source changes and regenerated HTML together. The static entry point needs no runtime server or package installation.
+Run the final command after staging or committing the regenerated file. The build has no package dependencies.
 
-- `architecture.js` generates the buildings and furnishings.
-- `engine.js` manages Three.js rendering, lighting, cameras and picking.
-- `habitat.js`, `app.js` and `records.js` implement the interface and project workflows.
-- `style.css` and `ui.css` define layouts and themes.
+- `architecture.js`, `engine.js` and `raster.js` implement the model, cameras and rendering.
+- `art.js` and `plates.js` contain the illustrative drawing graphics.
+- `records.js` contains the Mehta snapshot and sheet mapping.
+- `habitat.js`, `app.js`, `style.css` and `ui.css` implement the four sections and interaction flows.
 
-See the [review guide](docs/Ledger-Habitat-Review.md) for tests, sample-data limits and integration work. The [performance note](docs/Ledger-Habitat-Performance.md) describes the software-rendered benchmarks.
-
-The licence in `src/LICENSE` applies to Three.js. Font licences are included in their respective directories.
+Earlier Phase 3 notes and browser scripts cover a previous interface. The Three.js licence is in `src/LICENSE`, with the font licences in the respective font directories.

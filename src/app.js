@@ -1,160 +1,227 @@
-function altDesk(work,meta){
-let [id,t,z,n,rev,si]=sheets[sel]
-return `<div class="ad spatial"><div class="pair"><div class="roompanel">${btn('visit'+si,ic('room')+' Locate in 3D')}<div class="tiny">${pic('m2','Schematic location')}<i style="left:${coords[2][si][0]}%;top:${coords[2][si][1]}%"></i></div>${btn('room'+si,spaces[si][0]+' finishes '+ic('diag'),'minor')}${meta}</div>${work}</div><div class="choices">${sheets.map(([num,title],j)=>btn('sheet'+j,num,j==sel?'active':'')).join('')}</div></div>`
+const pages={house:overview,reviews:reviewList,record,drawings:drawingDesk}
+let originFocus,revision,writing=false
+
+function alertUser(s){
+ let el=$('#notice');el.textContent=s;clearTimeout(timer);timer=setTimeout(()=>el.textContent='',3600)
 }
-function reviewPage(){
-let ids=filter?[0,1].filter(i=>status[i]=='Awaiting review'):[0,1],toggle=btn('filter',filter?'Show all':'Pending only','minor')
-return wrap('Review by room',`<div class="duo"><div class="tiny">${pic('m2','Location plan')}${ids.map(i=>`<button class="hot" style="left:${coords[2][i][0]}%;top:${coords[2][i][1]}%" data-a="r${i}"><i></i><span>${spaces[i][0]}</span></button>`).join('')}</div><div>${rows(ids)}</div></div>`,count()+' pending · Mehta residence',toggle)
+function saveView(){
+ store(viewKey,{mode,current,upper,sel,sunTime,section,tagged,pose:engine.pose(),bookmark:engine.bookmark(),priorUpper,lastMode,compare,client,quality})
 }
-const $=q=>document.querySelector(q),app=$('main'),pop=$('dialog'),A=K==0,B=K==1,C=K==2,D=K==3,
-names=['Atelier','Instrument','Habitat','Chronicle'],home=['overview','desk','overview','overview'][K],
-pages={overview:['Overview','home'],desk:['Drawing desk','sheets'],reviews:['Reviews','mail'],decisions:['Decisions','book'],changes:['Changes','swap'],rooms:['Rooms & materials','room'],history:['Project rewind','history'],meeting:['Meeting mode','meet'],projects:['Projects','folder']},
-sheets=[
-['A-301','Staircase','stair','Open risers on the lower flight. A teak handrail follows the stair, with 280 mm treads.','A',0],
-['A-101','Ground floor','opening','Living opens to the court. The stair moves east so the mango tree stays.','B',4],
-['A-102','First floor','court','The upper landing looks back over the mango canopy. Keep the east screen continuous.','A',2],
-['A-201','Street elevation','house','Low court wall, deep verandah, no front lawn.','A',4],
-['A-302','Courtyard section','court','The court opens to the sky. Drain rainwater to the slot along the outer edge.','A',2],
-['ID-04','Kitchen','kitchen','Stone splashback, a longer island and a brass tap.','B',3],
-['ID-05','Study wall','court','The study remains in the original layout. A puja room would occupy this space off the courtyard.','A',1],
-['L-01','Court paving','court','Leave the mango opening unpaved. Confirm the falls before setting out the Kota joints.','A',2]],
-spaces=[['Staircase','Teak','stair',0,'#ad6738'],['Study','Timber','court',6,'#9c7553'],['Courtyard','Kota stone','court',4,'#869084'],['Kitchen','Brass','kitchen',5,'#bc9250'],['Living room','Plaster','living',1,'#d6c7ae']],
-projects=[['Mehta residence','Koregaon Park, Pune','Working drawings','house'],['Iyer apartment','Indiranagar, Bengaluru','Design development','iyer-living'],['Shah house','Thaltej, Ahmedabad','Concept design','shah'],['Fernandes villa','Assagao, Goa','Handover','fernandes']],
-req=[['Staircase, sheet A-301','8 Oct 2026','Drawing','stair','Open risers on the lower flight, a teak handrail and 280 mm treads. Once you approve Rev A, Ananya can issue the sheet to the contractor.'],['Puja room in place of the study','6 Oct 2026','Change','court','Replace the study with a puja room and a small ante space off the court. The additional fee covers redrawing three sheets and a structural check.']],
-events=[['14 May','Ground floor approved','The stair moved east to preserve the mango tree.','opening',1],['2 Jun','Kitchen approved','The new island is longer, with a stone splashback and a brass tap.','kitchen',5],['28 Jun','Street elevation approved','A deep verandah meets the low courtyard wall.','house',3],['3 Oct','Hold the plinth pour','Meera acknowledged the instruction to wait before pouring the plinth.','house',3],['6 Oct',req[1][0],req[1][4],'court',6],['8 Oct',req[0][0],req[0][4],'stair',0]]
-let p=home,client=D,sel=0,photo=!B,hero=0,room=0,angle=0,labels=true,zoom=1,pan=[0,0],eventNo=5,slide=0,compare=false,filter=false,marks=true,view='all',list=false,roomMode=false,modelZoom=1,notes=[],status=['Awaiting review','Awaiting review'],responses=['',''],trail=[],menuOpen=false
-const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),
-btn=(act,txt,cl='',title='')=>`<button data-a="${act}" class="${cl}" ${title?'aria-label="'+title+'" title="'+title+'"':''}>${txt}</button>`,icon=(a,i,t,cl='')=>btn(a,ic(i),cl+' icon',t),pic=(n,alt='Mehta residence',cl='')=>`<img draggable="false" class="${cl}" src="${images[n]}" alt="${alt}">`,count=()=>status.filter(x=>x=='Awaiting review').length,
-active=x=>x===p?'active':'', nav=(x,t='',i=true)=>btn(x,(i?ic(pages[x][1]):'')+(t||pages[x][0])+(x=='reviews'&&count()?`<em>${count()}</em>`:''),active(x)),
-profile=()=>btn('role',ic('person')+(client?'Studio view':'Homeowner'),'role'),
-menu=()=>icon('menu','menu','All sections','hamb'),
-wrap=(h,body,desc='',tools='')=>`<div class="page"><div class="title"><div><h1>${h}</h1>${desc?`<p>${desc}</p>`:''}</div>${tools}</div>${body}</div>`,
-tag=i=>`<span class="tag ${status[i]=='Approved'?'done':''}">${status[i]}</span>`,
-state=i=>i==0?status[0]:[1,3,5].includes(i)?'Approved':'Draft',
-stamp=()=>`<div class="byline">${ic('pin',15)} Koregaon Park, Pune</div>`,
-brand=()=>btn(home,(A?'':B?'<svg width="25" height="25" viewBox="0 0 25 25"><path fill="#ff773e" d="M1 2h6v16h16v5H1zm9 0h5v8h8v5H10z"/></svg>':C?'<svg width="35" height="35" viewBox="0 0 36 36"><path fill="none" stroke="currentColor" stroke-width="2.3" d="M3 29V12l15-9 15 9v17H23V16l-5-3-5 3v13H3Zm15-26v10m-5 16 5 3 5-3"/></svg>':'<svg width="36" height="36" viewBox="0 0 36 36"><rect x="1" y="1" width="34" height="34" rx="11" fill="#2457cc"/><path d="M9 24V12l9-5 9 5v12l-9 5zm9 5V17l9-5m-9 5-9-5" fill="none" stroke="white" stroke-width="2"/></svg>')+'Ledger','brand')
-function rows(ids=[0,1]){return ids.map(i=>btn('r'+i,pic(req[i][3],req[i][2])+`<div><small>${req[i][1]} · ${req[i][2]}</small><h3>${req[i][0]}</h3>${i?'<p>+₹1,85,000 · about 3 weeks</p>':''}</div>${tag(i)}${ic('next')}`,'row')).join('')||'<p>No pending reviews.</p>'}
-function sheetsList(){return sheets.map(([id,t,z,n,rev],i)=>btn('sheet'+i,`<span>${id}</span><b>${t}</b><i class="d${state(i).split(' ')[0]}"></i>`,i==sel?'active':'')).join('')}
-function desk(){
-let [id,t,z,n,rev,si]=sheets[sel],versions=[1,5].includes(sel)
-let paper=compare?`<div class="split wipe">${pic(sel==1?'living':'kitchen-early','Revision A')}${pic(z,'Revision B')}<span>Rev A</span><span>Rev B</span><i></i><input aria-label="Reveal revision A" type="range" min="0" max="100" value="50"></div>`:!photo?(sel==0?stair():drawing(sel)):pic(z,t)
-let html= `<section class="desk"><aside class="slist"><div class="panelhead">Sheets <small>08</small>${icon('search','search','Find sheet')}</div><div class="sitems">${sheetsList()}</div><div class="sidebottom">${nav('history')}${nav('meeting')}</div></aside>
-<div class="work"><div class="bar">${btn('choose',ic('sheets',16)+' '+id+' / '+t,'chooser')}<span>Rev ${rev}</span>${btn('image',ic(photo?'room':'image',16)+(photo?' Diagram':' Photo'))+(versions?btn('compare',ic('swap',16)+(compare?' Latest':' Compare')):'')}${icon('focus','fit','Expand work area')}</div>
-<div class="canvas ${compare?'comparing':''} ${!marks?'nomarks':''}"><div id="paper" style="transform:translate(${pan[0]}px,${pan[1]}px) scale(${zoom})">${paper}</div>
-<div class="axis">${compare?'DRAG TO COMPARE':!photo?(sel==0?'AXONOMETRIC · NTS':'STUDY · NTS'):'REFERENCE · '+id}</div>
-<div class="tools">${icon('minus','minus','Zoom out')}${btn('reset',Math.round(zoom*100)+'%','','Fit drawing')}${icon('plus','plus','Zoom in')}${!photo?icon('marks','pin','Toggle drawing labels',marks?'active':''):''}${compare?'':icon('mark3','pin','Place a private markup',annotation?'active':'')}${icon('note','edit','Add note')}</div></div></div>
-<aside class="inspector"><div class="panelhead">Sheet details ${ic('list',16)}</div><h2>${t}</h2><p class="sheetnum">${id} &nbsp; / &nbsp; Rev ${rev}</p><div class="tag ${state(sel)=='Approved'?'done':''}">${state(sel)}</div>
-<dl><dt>Discipline</dt><dd>${id[0]=='A'?'Architecture':id[0]=='L'?'Landscape':'Interiors'}</dd><dt>Architect</dt><dd>Ananya Deshpande</dd><dt>Room</dt><dd>${btn('room'+si,spaces[si][0]+ic('diag',13))}</dd></dl>
-<h4>Revision notes</h4><p>${n}</p>${compare?'<p>Rev A · '+(sel==1?'Stair against the west wall.':'Lighter oak and a shorter island.')+'</p>':''}
-${sel==0?'<small>'+(photo?'Reference photograph':'Illustrative drawing')+' · 8 Oct 2026</small>':'<small>'+(photo?'Reference photograph':'Illustrative drawing · Not to scale')+'</small>'}
-<div class="notes">${notes.filter(x=>x.s==sel&&x.client==client).map(x=>'<p>'+esc(x.t)+'</p>').join('')}</div>${btn('note',ic('plus',15)+' Add note','minor')}
-${[0,6].includes(sel)?btn('r'+(sel==0?0:1),'View request '+ic('arrow'),'primary'):btn('history','Project rewind '+ic('history'),'primary')}</aside></section>`
-if(B)return html
-return altDesk(html.slice(html.indexOf('<div class="work">'),html.indexOf('<aside class="inspector">')),html.slice(html.indexOf('<aside class="inspector">'),-10))
+function hydrate(){
+ const s=read(viewKey)
+ if(!s||!s.pose)return
+ ;({mode,current,upper,sel,sunTime,section,tagged,priorUpper,lastMode,compare,client,quality}=s)
+ engine.set(s.pose,true);engine.setBookmark(s.bookmark||null)
 }
-function roomInfo(i){
-let [name,mat,img,s,c]=spaces[i]
-return `<div class="roominfo">${pic(img,name)}<div><h2>${name}</h2><p>${sheets[s][3]}</p><div class="swatch"><b style="background:${c}"></b>${mat}<small>Finish study</small></div>${btn('visit'+i,ic('room')+' Explore in 3D','minor')}${btn('sheet'+s,sheets[s][0]+' · Open sheet '+ic('diag'),'minor')}${i<2?btn('r'+i,'View request '+ic('arrow'),'primary'):''}</div></div>`}
-function historyPage(){
-let e=events[eventNo];return wrap(D?'Looking back':'Project rewind',`<div class="dates">${events.map((e,i)=>btn('date'+i,e[0],i==eventNo?'active':'')).join('')}</div>
-<div class="duo rewind">${pic(e[3],e[1])}<article><small>${e[0]} 2026 · ${eventNo+1} of 6</small><h2>${e[1]}</h2><p>${e[2]}</p>${btn(eventNo>=4?'r'+(5-eventNo):'sheet'+e[4],(eventNo>=4?'View request':'Open sheet')+ic('arrow'),'primary')}<div class="controls">${icon('earlier','prev','Earlier event')}${icon('later','next','Later event')}</div></article></div>`,'Mehta residence · 2026')}
-const cost=()=>`<div class="cost"><strong>+₹1,85,000</strong> About 3 extra weeks<small>Additional design fee · separate from ₹1,80,000 due now</small></div>`
-function content(){
-switch(p){
-case'projects':return catalogue()
-case'fees':return finances()
-case'handover':return handover()
-case'overview':return overview()
-case'desk':return desk()
-case'reviews':return reviewPage()
-case'changes':return wrap('Change requests',btn('previewChange',ic('room')+' Compare in 3D','primary')+rows([1])+'<div class="duo"><article><h2>Original scope</h2><p>Retain the study off the courtyard.</p>'+btn('sheet6','Open ID-05 '+ic('arrow'))+'</article><article><h2>Proposed scope</h2><p>Puja room with a small ante space.</p>'+cost()+'</article></div>','Mehta residence · 1 variation')
-case'decisions':return decisions()
-case'rooms':return wrap('Rooms & materials',`<div class="choices">${spaces.map(([n,m,img,s,c],i)=>btn('room'+i,`<i style="background:${c}"></i>`+(roomMode?m:n),i==room?'active':'')).join('')}</div>`+roomInfo(room),'Mehta residence · 5 spaces',btn('materials',ic('swap')+(roomMode?' By room':' By finish'),'minor'))
-case'history':return historyPage()
-case'meeting':return meetingLive()
-}}
-function draw(top=false){
-const focus=document.activeElement?.dataset?.a;
-const pos=scrollY
-document.body.dataset.page=p;document.body.classList.toggle('presenting',clean&&p==='overview')
-app.innerHTML=(p=='meeting'?'':topBar())+content()
-if(top)window.scrollTo(0,0);else{window.scrollTo(0,pos);if(focus)app.querySelector('[data-a="'+focus+'"]')?.focus({preventScroll:true})}
-if(p=='desk'){bindPan();markup()}
-if(p==='projects'){$('#projectSearch').oninput=e=>{projectQuery=e.target.value;$('#tiles').innerHTML=projectTiles()};$('#stageFilter').onchange=e=>{projectType=e.target.value;$('#tiles').innerHTML=projectTiles()}}
-if(client&&p!='meeting'){let roleLabel=$('.role');if(roleLabel)roleLabel.title='Homeowner view · Switch to studio'}
-if(C&&p=='overview')bindHouse();document.title='Ledger · '+projects[project][0]+' · '+pages[p][0]
+function draw(focus=''){
+ let active=document.activeElement?.dataset.a
+ document.title='Ledger · '+placenames[route]+' · Mehta residence'
+ app.className=route+(clean?' clean':'')
+ app.innerHTML=(clean?'':topBar())+pages[route]()+(!persistent?'<span class="warning">Storage unavailable · Temporary preview</span>':'')
+ if(route==='house'){
+  if(!failed)engine.mount($('#world'))
+  for(let el of document.querySelectorAll('.walk button')){
+   const k=el.dataset.a.slice(-1)
+   el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);engine.press(k,true)}
+   el.onlostpointercapture=el.onpointercancel=()=>engine.press(k,false)
+  }
+  if(failed||$('#world').classList.contains('lost')){
+   failed=true;$('#world').innerHTML='<div class="fallback"><img src="'+images.house+'" alt="Mehta residence">'+btn('r1','Review the puja room','primary')+btn('r0','Review the staircase','minor')+'</div>'
+  }
+  const range=$('.cut input');if(range)range.oninput=e=>{section=+e.target.value;engine.wake()}
+ }
+ const target=focus?$(focus):active?app.querySelector('[data-a="'+active+'"]'):null
+ if(target)target.focus({preventScroll:true})
+ saveView()
 }
-function go(x,push=true){if(x=='reviews')filter=false;if(x=='decisions')decisionTab='All';if(x!=='overview')meetingReturn=false;annotation=false;if(p!=x&&push)trail.push(p);p=x;document.body.classList.remove('full');zoom=1;pan=[0,0];compare=false;photo=!B;draw(true)}
-function modal(html,cl=''){
-pop.className=cl;pop.innerHTML=icon('close','close','Close','exit')+html
-if(!pop.open)pop.showModal();pop.scrollTop=0;pop.querySelector('input,textarea')?.focus()
+function go(next,focus=''){
+ if(!Object.hasOwn(pages,next))return
+ clean=false
+ if(route!==next){
+  window.scrollTo(0,0);if(route==='house')engine.stop()
+  route=next
+  if(location.hash!=='#'+next)(()=>{try{history.pushState(null,'','#'+next)}catch{location.hash=next}})()
+ }
+ draw(focus||(route==='house'?current>=0?'.inspect':'canvas':route==='drawings'?'.board':'h1'))
+}
+function modal(title,body,c=''){
+ engine.stop()
+ if(!pop.open){originFocus=document.activeElement?.dataset.a||''}
+ pop.className=c
+ pop.innerHTML=icon('close','close','Close dialog','close')+'<h2 id="dialogTitle">'+title+'</h2>'+body
+ pop.setAttribute('aria-labelledby','dialogTitle')
+ if(!pop.open)pop.showModal()
+ pop.scrollTop=0
+ ;(pop.querySelector('input,textarea')||pop.querySelector('button')).focus({preventScroll:true})
+}
+function dismiss(){
+ if(pop.open){pop.close();app.querySelector('[data-a="'+originFocus+'"]')?.focus({preventScroll:true})}
 }
 function request(i){
-let a=req[i],open=status[i]=='Awaiting review'
-modal(`<div class="request">${pic(a[3],a[0])}<article><small>${a[2]} · ${a[1]} · Ananya Deshpande</small><h2>${a[0]}</h2>${tag(i)}<p>${a[4]}</p>${i?cost():''}
-${btn(i?'previewChange':'visit0',ic('room')+' Inspect in 3D','link')} &nbsp; ${btn('sheet'+(i?6:0),'Inspect '+(i?'ID-05':'A-301')+ic('diag',15),'link')}
-${responses[i]?'<blockquote>Meera Mehta · '+esc(responses[i])+'</blockquote>':''}
-<div class="actions">${open?client?btn('approve'+i,'Approve'+(i?' change':' drawing'),'primary')+btn('ask'+i,'Request changes','minor'):btn('asClient'+i,'Review as Meera '+ic('arrow'),'primary'):btn('decisions','Decision record '+ic('book'),'primary')}</div><small>Preview only · no messages or approvals are sent.</small></article></div>`,'requestBox')}
-function find(q=''){
-let data=[...Object.keys(pages).filter(x=>!client||x!='projects').map(x=>[x,pages[x][0]]),...sheets.map((x,i)=>['sheet'+i,x[0]+' · '+x[1]]),...req.map((x,i)=>['r'+i,x[0]]),...spaces.map((x,i)=>['room'+i,x[0]+' · '+x[1]])]
-$('#hits').innerHTML=data.filter(x=>x[1].toLowerCase().includes(q.toLowerCase())).map(([a,t])=>btn(a,t+ic('diag',15))).join('')||'<p>No matches. Try “kitchen”.</p>'}
-function matrix(){return 'translate('+pan[0]+'px,'+pan[1]+'px) scale('+zoom+')'}
-function changeZoom(d){zoom=Math.min(3.5,Math.max(.5,zoom+d));if(!d){zoom=1;pan=[0,0]}$('#paper').style.transform=matrix();$('[data-a=reset]').textContent=Math.round(zoom*100)+'%'}
-function bindPan(){
-let c=$('.canvas'),anchor
-let slider=c.querySelector('input')
-if(slider)slider.oninput=()=>slider.parentElement.style.setProperty('--wipe',slider.value+'%')
-c.onpointerdown=e=>{if(e.target.closest('button,input'))return;anchor=[e.clientX-pan[0],e.clientY-pan[1]];c.setPointerCapture(e.pointerId)}
-c.onpointermove=e=>{if(!anchor)return;pan=[e.clientX-anchor[0],e.clientY-anchor[1]];$('#paper').style.transform=matrix()}
-c.onpointerup=c.onpointercancel=()=>anchor=null
-c.onwheel=e=>{e.preventDefault();changeZoom(e.deltaY>0?-.1:.1)}
+ reviewId=i
+ const r=reviews[i],open=openReview(i)
+ modal(r.title,`<small>${r.type} · ${r.date} · Ananya Deshpande</small><div class="statusline">${tag(i)}</div>
+ <p>${r.detail}</p>
+ <div class="impact"><div>Additional fee<strong>${r.fee?amount(r.fee):'None'}</strong></div><div>Extra time<strong>${r.time}</strong></div></div>
+ ${i?`<small class="feeNote">${approved(1)?'Additional fee due in preview. Original fee unchanged.':decision(1)==='change'?'Variation withdrawn. No additional fee due.':'Outside the March scope. Nothing is due until approval.'}</small>`:''}
+ <div class="refs">${r.sheets.map(j=>links(j,true)).join('')}</div>
+ ${btn('visit'+i,ic('room')+(i?'Compare in house':'View staircase'),'link')}
+ ${r.log.map(e=>`<blockquote><strong>${esc(e.name)} · ${verb[e.kind]}</strong><p>${esc(e.note)}</p><small>${dateText(e.time)}</small></blockquote>`).join('')}
+ ${open?`<div class="formArea">${client?`<small>Homeowner preview</small>${btn('approve'+i,(i?'Approve change':'Approve drawing')+ic('arrow'),'primary wide')}<div class="actions">${btn('change'+i,'Request changes','minor')}${btn('ask'+i,'Ask a question','minor')}</div>`:btn('asClient'+i,ic('person')+' Homeowner preview '+ic('arrow'),'primary wide')}</div>`:`<p>${approved(i)?i?'The scope, fee and time are agreed. A-101 Rev B remains the technical reference pending revision.':'A-301 Rev A is approved.':i?'The study and agreed fees remain unchanged.':'Rev A has been returned for revisions.'}</p>${btn('record','View record','primary wide')}`}
+ <small class="disclaimer">Local preview only. Responses stay in this browser.</small>`,'reviewModal')
+}
+function form(i,kind){
+ const r=reviews[i],yes=kind==='approve',ask=kind==='ask'
+ revision=JSON.stringify(r.log)
+ modal(yes?'Confirm approval':ask?'Ask a question':'Request changes',`
+ <p>${r.title} · ${i?'A-101 and ID-05':'A-301 Rev A'}</p>
+ <form data-kind="${kind}" data-i="${i}">
+ ${yes?`<label class="consent"><input required type="checkbox"><span>${i?'I approve replacing the study with a puja room, the additional ₹1,85,000 fee and about three extra weeks for working drawings.':'I approve the staircase drawing A-301 Rev A, including the open risers, 280 mm treads and teak handrail.'}</span></label>`:`<label>${ask?'Your question':'What needs to change?'}<textarea name="note" required maxlength="700" rows="4"></textarea></label><p>${ask?'The review will stay pending.':'This returns the proposal for revision.'} The agreed design and fees stay unchanged.</p>`}
+ <label>Your name<input type="text" required name="signer" autocomplete="off" maxlength="90" placeholder="Full name"></label>
+ <small class="disclaimer">This saves a local preview response. Nothing is sent.</small>
+ <div class="actions">${btn('r'+i,'Back','minor','','type="button"')}<button class="primary" type="submit">${yes?'Confirm approval':ask?'Save question':'Request changes'}</button></div></form>`)
+}
+function commit(i,kind,name,note,expected){
+ if(!client||!openReview(i)||!name||!['approve','ask','change'].includes(kind)||kind!=='approve'&&!note)return false
+ if(persistent)reviews=loadReviews()
+ const r=reviews[i]
+ if(expected!==JSON.stringify(r.log)||!openReview(i)||kind==='ask'&&r.log.some(e=>e.kind==='ask'&&e.name===name&&e.note===note))return false
+ const message=kind==='approve'?i?'Approved the puja room, ₹1,85,000 additional fee and about three extra weeks. Revisions to A-101 and ID-05 are due.':'Approved staircase drawing A-301 Rev A.':note
+ const receipt={request:r.id,project:ledger.project.name,phase:ledger.phases.find(ph=>ph.id===r.phaseId).name,sheets:r.sheets.map(j=>sheets[j][0]+' Rev '+sheets[j][4]),feeImpact:r.fee,timeImpact:r.timeImpact||r.time}
+ r.log.push({kind,name,note:message,time:Date.now(),receipt})
+ store(key,reviews)
+ if(i===1&&kind!=='ask')compare=null
+ return true
+}
+pop.addEventListener('submit',async e=>{
+ e.preventDefault()
+ if(writing)return
+ const f=e.target,{kind,i}=f.dataset,expected=revision
+ for(let field of f.querySelectorAll('input[type=text],textarea'))if(!field.value.trim()){field.setCustomValidity('Enter a response before continuing.');field.reportValidity();return}
+ const save=()=>commit(+i,kind,f.signer.value.trim(),f.elements.note?.value.trim()||'',expected)
+ writing=true
+ try{
+  let locks
+  try{locks=navigator.locks}catch{}
+  const result=locks?await locks.request(key,save):save()
+  dismiss()
+  if(!result){draw();request(+i);pop.querySelector('.statusline').insertAdjacentHTML('afterend','<p role="alert">This response is already recorded or the review has changed.</p>');return}
+  go('house')
+  alertUser(kind==='ask'?'Question saved · Review still pending':kind==='change'?'Changes requested · Recorded locally':'Approval saved to Record')
+ }finally{writing=false}
+})
+pop.oninput=e=>e.target.setCustomValidity?.('')
+pop.oncancel=e=>{e.preventDefault();dismiss()}
+pop.onclick=e=>{if(e.target===pop){let r=pop.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dismiss()}}
+function focusRoom(i,isolate=false){
+ if(current<0){engine.remember();priorUpper=upper;lastMode=mode}
+ if(current!==i)compare=null
+ current=i;upper=i>=6;mode=isolate?6:mode===5?5:0
+ engine.fit(mode);go('house','.inspect')
+}
+function leaveRoom(){
+ current=-1;mode=lastMode;upper=priorUpper;compare=null;engine.restore();draw('canvas')
+}
+function setView(i){
+ if(i===7){clean=true;draw('.exitShow');return}
+ if(i===6&&current<0)return spacesMenu('isolate')
+ if(i===5&&current<0){engine.remember();priorUpper=upper;lastMode=mode;current=upper?6:4}
+ if(i<5){current=-1;upper=false;compare=null}
+ mode=i;engine.fit(i);draw('canvas')
+}
+function spacesMenu(prefix='pick'){
+ modal('Explore spaces','<div class="menu">'+labelNames().map((x,i)=>btn(prefix+i,ic('room')+x+'<small>'+(i<6?'Ground':'First')+' floor</small>')).join('')+'</div>')
+}
+function handover(){
+ const text=['MEHTA RESIDENCE  /  KOREGAON PARK, PUNE','Local handover preview · '+dateText(Date.now()),'Ananya Deshpande · Meera & Rohan Mehta','',
+ 'SCOPE',approved(1)?'Puja room · Additional ₹1,85,000 and about three weeks agreed. A-101 and ID-05 revisions due.':'Study retained · No additional fee agreed.',
+ 'Fee variation '+variation().number+' · '+amount(variation().amount)+' · '+variation().status+' (local preview only)',
+ 'Use approved drawings as the technical reference. Illustrative model and finish previews excluded.','','DRAWING REGISTER',
+ ...sheets.map(([id,n,,note,rev],j)=>id+' Rev '+rev+' · '+n+' · '+sheetState(j)+'\n'+note),'','REVIEWS',
+ ...reviews.map((r,i)=>r.title+' · '+status(i)+'\n'+r.detail+'\n'+(r.fee?'Proposed fee +'+amount(r.fee)+' · '+r.time:'No additional fee or time')),'','RECORD',
+ ...timeline().map(([d,t,n])=>d+' · '+t+'\n'+n+'\n')].join('\n')
+ let link=document.createElement('a');link.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));link.download='Mehta-Handover.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500)
 }
 function act(a){
-let i=Number(a.slice(-1)),kind=a.slice(0,-1),val=pop.querySelector('textarea')?.value.trim()||''
-if((a=='save'||kind=='send')&&!val){pop.querySelector('textarea').value=''}
-if(['save','savePin','saveMeeting'].includes(a)&&!val){pop.querySelector('textarea').value='';pop.querySelector('textarea').reportValidity();return}
-if(kind=='send'&&!val){pop.querySelector('textarea').reportValidity();return}
-if(pop.open)pop.close()
-if(a=='close')return
-if(recordAct(a)||sceneAct(a))return
-if(a==='projects'&&client){modal('<h2>Your home</h2>'+btn('overview','Mehta residence · Pune','minor')+btn('role','Switch to studio to see all projects','primary'));return}
-if(pages[a]){if(a=='meeting')slide=0;go(a);return}
-if(kind=='sheet'){sel=i;go('desk');return}
-if(kind=='room'){room=i;go('rooms');return}
-if(kind=='spot'){modal(roomInfo(i),'spotbox');return}
-if(kind=='date'){eventNo=i;go('history');return}
-if(kind=='r'||kind=='asClient'){if(kind=='asClient'){client=true;trail=[];draw()}request(i);return}
-if(kind=='ask'||kind=='approve'){let ask=kind=='ask';modal('<h2>'+(ask?'What should change?':'Confirm approval')+'</h2><p>'+req[i][0]+'</p>'+(ask?'<textarea required maxlength="700" placeholder="Describe your change…" aria-label="Describe the change"></textarea>':i?cost():'<p>Approve Rev A for issue to the contractor?</p>')+'<p>As Meera Mehta · local preview only</p><div class="actions">'+btn((ask?'send':'confirm')+i,ask?'Save request':'Confirm approval','primary')+btn('r'+i,'Cancel','minor')+'</div>');return}
-if(kind=='confirm'||kind=='send'){if(!client||status[i]!='Awaiting review')return;status[i]=kind=='send'?'Changes requested':'Approved';responses[i]=val||'Approved in preview';eventLog.push(req[i][0]+' · '+status[i]);draw();request(i);return}
-switch(a){
-case'menu':if(!project){studioMenu();return}
- modal('<h2>'+projects[project][0]+'</h2><div class=menu>'+nav('overview')+nav('projects')+btn('roomlist','Explore spaces')+btn('controls','Controls & quality')+btn('proj0','Return to Mehta residence')+'</div><p>Model study · The full approval walkthrough is available on Mehta residence.</p>');return
-case'restart':section=.4;meetingReturn=false;annotations=[];meetingNotes=[];newRecords=[];eventLog=[];night=false;document.body.classList.remove('night');feeTab=decisionTab=projectType='All';projectQuery='';quality=0;current=-1;proposal=false;mode=project=0;sunTime=1;tagged=true;upper=clean=false;finishes={};materialChoice.fill(0);engine.fit(0);status=['Awaiting review','Awaiting review'];responses=['',''];notes=[];sel=hero=room=angle=slide=0;labels=marks=true;modelZoom=1;eventNo=5;client=D;list=roomMode=filter=false;trail=[];go(home,false);return
-case'search':modal('<h2>Search Ledger</h2><input placeholder="Search drawings, rooms, reviews…" aria-label="Search"><div id="hits"></div>');find();pop.querySelector('input').oninput=e=>find(e.target.value);return
-case'role':client=!client;meetingReturn=false;trail=[];go('overview',false);return
-case'choose':modal('<h2>Drawing sheets</h2><div class="sitems">'+sheetsList()+'</div>');return
-case'plus':case'minus':case'reset':changeZoom(a=='plus'?.25:a=='minus'?-.25:0);return
-case'image':annotation=false;compare=false;photo=!photo;pan=[0,0];zoom=1;break
-case'focus':document.body.classList.toggle('full');return
-case'marks':marks=!marks;break
-case'compare':annotation=false;photo=true;compare=!compare;pan=[0,0];zoom=1;break
-case'note':modal('<h2>Note on '+sheets[sel][0]+'</h2><textarea required maxlength="700" placeholder="Add a private note…" aria-label="Private note"></textarea>'+btn('save','Save note','primary'));return
-case'save':notes.push({s:sel,client,t:val});draw();$('.notes').scrollIntoView({block:'nearest'});return
-case'materials':roomMode=!roomMode;break
-case'list':list=!list;break
-case'filter':filter=!filter;break
-case'earlier':case'later':eventNo=(eventNo+(a=='earlier'?5:1))%6;break
-case'slide':slide=1-slide;break
-case'leave':while(trail.at(-1)==='meeting')trail.pop();go(trail.pop()||home,false);return
+ const i=Number(a.slice(-1)),k=a.slice(0,-1),fromReview=pop.open&&pop.classList.contains('reviewModal')
+ if(k==='r'){request(i);return}
+ if(k==='asClient'){client=true;draw();request(i);return}
+ if(['approve','ask','change'].includes(k)&&client&&openReview(i)){form(i,k);return}
+ dismiss()
+ if(a==='close')return
+ if(Object.hasOwn(pages,a)){
+  if(a==='drawings'){drawingOrigin=route==='record'?'record':'house';sel=current>=0?[0,6,4,5,1,1,2,2][current]:sel;zoom=1}
+  return go(a)
+ }
+ if(k==='sheet'||k==='select'){
+  if(fromReview)drawingOrigin='r'+reviewId
+  else if(route!=='drawings')drawingOrigin=route
+  sel=i;zoom=1;return go('drawings')
+ }
+ if(k==='visit'||k==='pick'||k==='isolate'){
+  if(k==='visit'&&i===current)return go('house')
+  return focusRoom(i,k==='isolate')
+ }
+ if(k==='photo'){const [,t,n,,image]=historyItems[i];return modal(t,'<img class="evidence" alt="Project reference" src="'+images[image]+'"><p>'+n+'</p>')}
+ if(k==='walk')return engine.move(a.at(-1))
+ if(k==='finish'){materialChoice[current]=i;finishes[samples[current][0]]=colors[current][i];draw();return}
+ if(k==='mode')return setView(i)
+ if(k==='light'){sunTime=i;draw('[data-a="sky"]');return}
+ if(k==='quality'){quality=i;draw();engine.invalidate();return}
+ switch(a){
+ case'door':engine.interact();break
+ case'version':modal(sheets[sel][0]+' · Revision history',drawingData[sel].versions.map(v=>`<section class="revision"><img src="${images[v.image.split('mehta-')[1].split('.')[0]]}" alt="${sheets[sel][1]} · ${v.label} reference"><div><strong>${v.label} · ${v.status==='latest_approved'?'Approved':'Superseded'}</strong><small>${dateOnly(v.uploadedAt)}</small><p>${v.note}</p></div></section>`).join(''));break
+ case'role':client=!client;draw();alertUser(client?'Homeowner preview · Local only':'Studio view');break
+ case'roomlist':spacesMenu();break
+ case'unpick':leaveRoom();break
+ case'original':case'proposed':compare=a==='proposed';draw();break
+ case'focus':mode=0;engine.fit();draw();break
+ case'viewlist':modal('View the house','<div class="menu">'+modes.map((x,j)=>btn('mode'+j,ic(modeIcons[j])+'<div>'+x+'<small>'+modeNotes[j]+'</small></div>',mode===j?'chosen':'')).join('')+'</div>');break
+ case'sky':modal('Lighting','<div class="menu">'+skies.map((x,j)=>choice('light'+j,'<i class="sun s'+j+'"></i>'+x,sunTime===j)).join('')+'</div>');break
+ case'tagged':tagged=!tagged;draw();break
+ case'clean':clean=!clean;draw(clean?'.exitShow':'[data-a="clean"]');break
+ case'floor':upper=!upper;engine.fit(mode);draw();break
+ case'reset':engine.fit(mode);break
+ case'home':current=-1;upper=false;mode=0;compare=null;clean=false;engine.fit();draw('canvas');break
+ case'orbit3':if(mode===2)setView(0);else engine.orbit(PI/4,0);break
+ case'in3':case'out3':engine.zoomBy(a==='in3'?.82:1.22);break
+ case'controls':modal('Explore the house','<p>Drag to orbit. Shift-drag to pan. Scroll or pinch to zoom. Select a space to inspect it. Finish samples are visual previews only.</p><p>Use the arrow keys to rotate, + and − to zoom, and WASD to move in Walk. Press E near a door to open or close it. Home resets the house. Space presents and Escape returns.</p><p>Review decisions stay in this browser. Approved drawings remain the technical reference.</p><h3>Render quality</h3><div class="menu">'+qualityNames.map((n,i)=>choice('quality'+i,n,i===quality)).join('')+'</div>'+btn('reviews','Go directly to reviews','link'));break
+ case'allSheets':modal('Drawings','<div class="menu">'+sheets.map(([id,t],j)=>choice('select'+j,id+' · '+t,j===sel)).join('')+'</div>');break
+ case'plus':case'minus':case'fit':{
+  zoom=a==='fit'?1:clamp(zoom+(a==='plus'?.5:-.5),1,4)
+  let b=$('.board'),paper=$('.paper'),cx=(b.scrollLeft+b.clientWidth/2)/paper.offsetWidth,cy=(b.scrollTop+b.clientHeight/2)/paper.offsetHeight
+  paper.style.width=paper.style.height=zoom*100+'%';b.scrollLeft=paper.offsetWidth*cx-b.clientWidth/2;b.scrollTop=paper.offsetHeight*cy-b.clientHeight/2
+  $('[data-a="fit"]').textContent=zoom*100+'%';break}
+ case'export':handover();break
+ case'resetAsk':modal('Reset local preview?','<p>This removes the responses saved for this preview in this browser. The original project history stays intact.</p><div class="actions">'+btn('close','Cancel','minor')+btn('startOver','Reset preview','primary')+'</div>');break
+ case'startOver':reviews=start();store(key,reviews);client=false;quality=0;tagged=true;sunTime=1;section=.4;finishes={};materialChoice.fill(0);sel=1;route='house';(()=>{try{history.replaceState(null,'','#house')}catch{location.hash='house'}})();act('home');break
+ }
 }
-draw()
+document.addEventListener('click',e=>{let el=e.target.closest('button[data-a]');if(el&&!(el.dataset.a.startsWith('walk')&&e.detail))act(el.dataset.a)})
+document.addEventListener('keydown',e=>{
+ if(pop.open||route!=='house'||e.target.matches('input,textarea,select')||e.metaKey||e.ctrlKey||e.altKey)return
+ const k=e.key.toLowerCase()
+ if(k==='escape'){if(clean)act('clean');else if(current>=0)act('unpick');else act('home')}
+ else if(k==='home')act('home')
+ else if(k===' '&&!e.target.closest('button'))act('clean')
+ else if(k==='e'&&mode===5)engine.interact()
+ else if(['w','a','s','d'].includes(k))mode===5?engine.press(k,true):engine.move(k)
+ else if(k==='f'&&!clean)act(current<0?'roomlist':'mode6')
+ else if(k==='='||k==='+')act('in3')
+ else if(k==='-')act('out3')
+ else if(k.startsWith('arrow'))engine.orbit(k==='arrowleft'?-.24:k==='arrowright'?.24:0,k==='arrowup'?.14:k==='arrowdown'?-.14:0)
+ else return
+ e.preventDefault()
+})
+window.addEventListener('storage',e=>{if(e.key===key){reviews=loadReviews();compare=null;draw();if(pop.open&&pop.classList.contains('reviewModal'))request(reviewId)}})
+window.addEventListener('pagehide',saveView)
+function navigate(){
+ dismiss();engine.stop();clean=false
+ const dest=location.hash.slice(1)
+ route=Object.hasOwn(pages,dest)?dest:['puja','stair'].includes(dest)?'reviews':'house'
+ draw()
+ if(['puja','stair'].includes(dest))request(Number(dest==='puja'))
 }
-document.onclick=e=>{let b=e.target.closest('[data-a]');if(b){act(b.dataset.a);return}if(e.target==pop){let r=pop.getBoundingClientRect();if(e.clientX<r.x||e.clientX>r.right||e.clientY<r.y||e.clientY>r.bottom)pop.close()}}
-document.onkeydown=e=>{if(sceneKey(e))return;if(e.key=='Escape'&&!pop.open){if(document.body.classList.contains('full'))document.body.classList.remove('full');else if(trail.length)go(trail.pop(),false);return}
-if(!project&&(e.metaKey||e.ctrlKey)&&e.key=='k'){e.preventDefault();act('search');return}
-if(pop.open||e.target.matches('input,textarea'))return
-if(['ArrowRight','ArrowLeft'].includes(e.key)){let f=e.key=='ArrowRight';if(p=='history')act(f?'later':'earlier');else if(p=='meeting')act('slide');else if(p=='overview'&&A)act(f?'hnext':'hprev');else if(p=='overview'&&C){angle=(angle+(f?1:3))%4;draw()}else if(p=='desk')act('sheet'+(sel+(f?1:7))%8)}
-if(p=='desk'&&['+','=','-','0'].includes(e.key))act(e.key=='0'?'reset':e.key=='-'?'minus':'plus')}
-Object.assign(pages,{fees:['Fees & invoices','coin'],handover:['Handover','file']})
-engine.fit(0,true);draw()
-function isClient(){return client}
+window.addEventListener('hashchange',navigate)
+document.body.insertAdjacentHTML('beforeend','<div role="status" id="notice"></div>')
+hydrate();navigate()

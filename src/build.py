@@ -1,16 +1,43 @@
-from pathlib import Path as P
-import base64,json
-def data(file,mime):
- return 'data:'+mime+';base64,'+base64.b64encode(file.read_bytes()).decode()
-imgs={p.stem.replace('mehta-',''):data(p,'image/webp') for p in [P('img')/f for f in ['fernandes.webp', 'mehta-kitchen-early.webp', 'm2.webp', 'mehta-stair.webp', 'mehta-living.webp', 'shah.webp', 'iyer-living.webp', 'mehta-court.webp', 'mehta-house.webp', 'mehta-opening.webp', 'mehta-kitchen.webp']] if p.stem not in ['m0','m1','m3']}
-coords=[[[63,60],[73,47],[51,35],[38,33],[28,49]],[],[[75.81,63.87],[75.81,28.29],[52.45,49.98],[24.19,30.46],[24.19,67.34]]]
-fonts='';license=P('LICENSE').read_text()
-for family,f in [('bodyFace','manrope'),('displayFace','dm-sans')]:
- for file in sorted(P('fonts/'+f).glob('*[rd].ttf')):
-  wt='700' if 'Bold' in file.name else '400'
-  fonts+='@font-face{font-family:'+family+';font-weight:'+wt+';src:url('+data(file,'font/ttf')+')}'
- license+=file.with_name('OFL.txt').read_text()
-js='\n'.join(P(f+'.js').read_text() for f in ['art','architecture','engine','habitat','records','app'])
-html=f'''<!doctype html><html lang=en><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ledger · Habitat — Mehta residence</title><style>{fonts}body.C{{--face:displayFace}}{P('style.css').read_text()}{P('ui.css').read_text()}</style><!--{license}--><body class="C"><main></main><dialog aria-label="Ledger panel"></dialog><script>{P('three.min.js').read_text()}</script><script>const K=2,images={json.dumps(imgs)},coords={coords};
-{js}</script></body></html>'''
-P('../index.html').write_text(html)
+"""Build the self-contained Ledger Habitat preview with Python 3."""
+from pathlib import Path
+import base64
+import json
+
+src = Path(__file__).resolve().parent
+
+
+def read(path):
+    return (src / path).read_text(encoding="utf-8")
+
+
+def data(path, mime):
+    encoded = base64.b64encode((src / path).read_bytes()).decode("ascii")
+    return f"data:{mime};base64,{encoded}"
+
+
+def build():
+    images = {
+        name: data(f"img/mehta-{name}.webp", "image/webp")
+        for name in ["kitchen-early", "stair", "living", "court", "house", "opening", "kitchen"]
+    }
+    fonts = ""
+    licenses = read("LICENSE")
+    for family, directory in [("bodyFace", "manrope"), ("displayFace", "dm-sans")]:
+        folder = src / "fonts" / directory
+        for file in sorted(folder.glob("*[rd].ttf")):
+            weight = 700 if "Bold" in file.name else 400
+            fonts += f"@font-face{{font-family:{family};font-weight:{weight};src:url({data(file, 'font/ttf')})}}"
+        licenses += read(folder / "OFL.txt")
+
+    modules = ["art", "plates", "records", "architecture", "raster", "engine", "habitat", "app"]
+    code = "".join(read(name + ".js") for name in modules)
+    html = f'''<!doctype html><html lang=en><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ledger · Habitat — Mehta residence</title><style>{fonts}{read('style.css')}{read('ui.css')}
+</style><!--{licenses}--><body class="C"><main></main><dialog aria-label="Ledger panel"></dialog><script>{read('three.min.js')}</script><script>
+const images={json.dumps(images)};
+{code}
+</script></body></html>'''
+    (src.parent / "index.html").write_bytes(html.encode("utf-8"))
+
+
+if __name__ == "__main__":
+    build()

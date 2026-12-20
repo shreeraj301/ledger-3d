@@ -1,7 +1,3 @@
-const textures={},modes=['Dollhouse','Exterior','Floor plan','Exploded','Section','Interior','Focus','Presentation'],skies=['Morning','Daylight','Golden hour','Evening'],qualityNames=['Auto','Ultra','High','Balanced','Lightweight']
-let project=0,mode=0,sunTime=1,current=-1,upper=false,tagged=true,proposal=false,quality=0,clean=false,night=false,finishes={},section=.4,help=false
-const anchors=[ [4,1.67,1.62],[4,1.24,-2.53],[0,2.54,0],[-4,1.34,-2.42],[-3.82,1.11,1.87],[0,1.04,-3],[-4.08,4.18,1.05],[4.1,4.05,-3.12] ]
-const labelNames=()=>project===1?['Bedroom','Workroom','Lounge','Kitchen','Living room','Dining']:['Staircase',proposal?'Puja room':'Study','Courtyard','Kitchen','Living room','Dining','Bedroom','Bathroom']
 function makeTextures(){
  let seed=23,r=()=>((seed=seed*48271%2147483647)/2147483647)
  for(let kind of ['wood','stone','linen','shade']){
@@ -18,23 +14,23 @@ function makeTextures(){
  let tex=new T.CanvasTexture(c);tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=2;textures[kind]=tex
  }}
 const engine=(()=>{
- let R,S,house,cam,ortho,pers,base,light,fill,glow,sky,observer,host,canvas,pins=[],oldProject=-1,frame=0,tLast=0,screenW=1,screenH=1,ratio=1,limit=1.55,dirty=true,lightDirty=true,previous='',hot=-1,pending=false,saved=null,performanceLog=[],renderCount=0,lastUpdate=0
- const vec=new V(),ray=new T.Raycaster(),target={az:.57,el:.653,x:0,y:1.02,z:0,w:19.7},now={...target},motion=matchMedia('(prefers-reduced-motion: reduce)'),points=new Map()
+ let taskLamp,sim,R,S,house,cam,ortho,pers,base,light,fill,glow,sky,observer,host,canvas,pins=[],oldProject=-1,frame=0,tLast=0,screenW=1,screenH=1,ratio=1,limit=1.55,dirty=true,lightDirty=true,previous='',hot=-1,pending=false,saved=null,performanceLog=[],renderCount=0,lastUpdate=0
+ const vec=new V(),ray=new T.Raycaster(),target={az:.53,el:.64,x:0,y:1.03,z:0,w:32.4},now={...target},motion=matchMedia('(prefers-reduced-motion: reduce)'),points=new Map()
  let soft=false,dragRatio=1,deferred=0,spread=0,layoutShift=0,offset=0,shiftGoal=0,lightProgress=1,lightFrom=null,lightGoal=null,lastLight=-1,start,travel,velocity=[0,0],cut=new T.Plane(new V(0,0,-1),0)
  function make(){
   canvas=document.createElement('canvas');canvas.setAttribute('aria-label','Interactive architectural model. Drag to orbit, use the wheel to zoom.');canvas.tabIndex=0
-  R=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false})
+  R=canvas.getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'})?new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance',preserveDrawingBuffer:false}):canvasRenderer(canvas)
   const gl=R.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info')
-  soft=!!debug&&/swiftshader|llvmpipe|software raster/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL))
+  soft=!!R.software||!!debug&&/swiftshader|llvmpipe|software raster/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL))
   R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.shadowMap.autoUpdate=false
   R.setClearColor(0,0);R.outputColorSpace=T.SRGBColorSpace
   makeTextures();S=new T.Scene();ortho=new T.OrthographicCamera(-10,10,7,-7,.02,180);pers=new T.PerspectiveCamera(64,1,.044,120);cam=ortho
   sky=new T.HemisphereLight(0xfffcf3,0xe4c29c,1.29);S.add(sky)
   light=new T.DirectionalLight(0xffefd0,2.1);light.castShadow=true;S.add(light)
-  let sc=light.shadow.camera;Object.assign(sc,{left:-11,right:11,top:11,bottom:-11,near:1,far:60});sc.updateProjectionMatrix()
+  let sc=light.shadow.camera;Object.assign(sc,{left:-15,right:15,top:15,bottom:-15,near:1,far:60});sc.updateProjectionMatrix()
   light.shadow.mapSize.set(2048,2048);light.shadow.bias=-.00025;light.shadow.normalBias=.021;light.shadow.radius=3
   fill=new T.DirectionalLight(0xe8f3ff,.58);fill.position.set(4,8,-5);S.add(fill)
-  glow=new T.PointLight(0xffc37b,0,11,1.8);glow.position.set(-2.22,2.57,0);S.add(glow)
+  glow=new T.PointLight(0xffc37b,0,11,1.8);glow.position.set(-2.22,2.57,0);S.add(glow);taskLamp=new T.PointLight(0xffd599,0,6,1.65);taskLamp.position.set(-.95,1.83,-4.4);S.add(taskLamp)
   base=new T.Mesh(new T.PlaneGeometry(160,160),new T.ShadowMaterial({color:0x39432b,opacity:.21}));base.rotation.x=-PI/2;base.position.y=-.74;base.receiveShadow=true;S.add(base)
   observer=new ResizeObserver(resize)
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();if(host?.isConnected)host.classList.add('lost')})
@@ -44,13 +40,13 @@ const engine=(()=>{
  function load(){
  if(project===oldProject)return
  if(house){S.remove(house.root);house.meta.forEach(m=>m.geometry.dispose());Object.values(house.materials).forEach(m=>m.dispose())}
- house=buildHouse(project);S.add(house.root);oldProject=project;lightDirty=true
+ house=buildHouse(project);sim=house.layout?inhabit(house):null;if(mode===5&&sim)sim.place([target.x,target.y-1.58,target.z]);S.add(house.root);oldProject=project;lightDirty=true
  }
  function resize(){
  if(!R||!host?.isConnected)return
  let {width:w,height:h}=host.getBoundingClientRect();screenW=Math.max(1,w);screenH=Math.max(1,h)
- let newRatio=Math.min(devicePixelRatio||1,[limit,2,1.55,1.12,.8][quality],Math.sqrt(3700000/screenW/screenH))
- if(Math.abs(newRatio-ratio)>.04||canvas.width!=Math.floor(screenW*newRatio)||canvas.height!=Math.floor(screenH*newRatio)){
+ let newRatio=Math.min(R.software?1.35:devicePixelRatio||1,[limit,2,1.55,1.12,.8][quality],Math.sqrt(3700000/screenW/screenH))
+ if(R.software||Math.abs(newRatio-ratio)>.04||canvas.width!=Math.floor(screenW*newRatio)||canvas.height!=Math.floor(screenH*newRatio)){
  ratio=newRatio;R.setPixelRatio(ratio*dragRatio);R.setSize(screenW,screenH,false)}
  wake()
  }
@@ -68,7 +64,7 @@ const engine=(()=>{
  lastLight=sunTime;lightDirty=false;R.shadowMap.needsUpdate=true
  }
  function sync(){
- let key=[mode,project,upper,proposal,section,quality,current,JSON.stringify(finishes),Math.sin(now.az)>.19,Math.sin(now.az)<-.19,Math.cos(now.az)<-.22,now.el>.98].join('|')
+ let key=[mode,project,upper,showPuja(),section,quality,current,JSON.stringify(finishes),Math.sin(now.az)>.19,Math.sin(now.az)<-.19,Math.cos(now.az)<-.22,now.el>.98,now.el<1.25,Math.cos(now.az)>0].join('|')
  if(previous===key)return
  previous=key
  cut.constant=section;base.visible=![2,4,6].includes(mode)
@@ -79,27 +75,40 @@ const engine=(()=>{
  if(mode===1||mode===3)on=true
  if(mode===4)on=l<2
  if(mode===2)on=upper?l===1:l===0
- if(mode===5||mode===6)on=l===Number(current>=6)
+ if(mode===5||mode===6)on=l===Number(current>=6);if(sim&&mode===5)on=true
  if(l===0&&upper&&mode===0)on=true
- if(f==='proposal')on=on&&proposal
- if(f==='existing')on=on&&!proposal
+ if(f==='proposal')on=on&&showPuja()
+ if(sim&&f==='seat8'&&showPuja())on=false
+ if(f==='existing')on=on&&!showPuja()
  if(f==='tree'&&mode===2)on=false
  if(f==='facade'&&![1,3].includes(mode))on=false
  if(mode===6&&a!==current)on=false
- if(current>=0&&[0,6].includes(mode)){
+ if(sim&&mode===6&&current===7&&a===6&&l===1&&m.userData.kind==='stone')on=true
+ if(!sim&&current>=0&&[0,6].includes(mode)){
  if(f==='divide'&&current!==4)on=false
  if(current===1&&a===0&&f!=='tiles'||[1,3,5].includes(current)&&f==='tree')on=false
  if(current===3&&a===4&&f!=='tiles')on=false
  if(current===5&&(a===0||a===4)&&f!=='tiles')on=false
  }
- if(l===0&&[0,2,3,6].includes(mode)){
+ if((l===0||sim&&l===1)&&[0,2,3,6].includes(mode)){
  if(f==='front')on=on&&Math.cos(now.az)<-.22&&now.el<.98
  if(f==='back')on=on&&Math.cos(now.az)>=-.22
  if(f==='east')on=on&&Math.sin(now.az)<.19
  if(f==='west')on=on&&Math.sin(now.az)>-.19
  }
  if(mode===5&&l===0&&f==='front')on=true
- m.scale.y=f==='divide'&&[0,2].includes(mode)?.39:1;m.visible=on;m.position.y=l*spread
+ if(sim&&mode===2&&['front','back','east','west'].includes(f))on=true
+ if(sim&&mode===0&&l===0&&upper&&f==='tree')on=false
+ if(sim&&current===1&&(mode===0||mode===6)){
+ if(a===0||f==='divide'&&a===1||a===1&&f.startsWith('door')||f==='tree'||a===-1&&f==='east')on=false
+ if(a===0&&l===0&&kind==='stone'&&!f&&mode===0)on=true
+ }
+ if(sim&&mode===6&&current!==1&&a===current&&f==='divide')on=true
+ m.scale.y=!sim&&f==='divide'&&[0,2].includes(mode)?.39:1;
+ if(sim&&mode===0&&l===0&&f==='divide'&&Math.cos(now.az)>0&&now.el<1.25)m.scale.y=.29
+ if(sim&&mode===0&&l===0&&a===1&&f.startsWith('door')&&Math.cos(now.az)>0&&now.el<1.25)on=false
+ if(sim&&mode===0&&(f==='door0'||f==='door1')&&Math.cos(now.az)>=-.22)on=false
+ m.visible=on;m.position.y=l*spread+(sim&&l===1&&f==="divide"&&m.scale.y<1?F*(1-m.scale.y):0)
  if(slot)m.material.color.set(finishes[slot]||'#ffffff')
  }
  R.shadowMap.needsUpdate=true
@@ -107,18 +116,36 @@ const engine=(()=>{
  function refresh(){
  frame=0
  if(!R||!host?.isConnected||R.getContext().isContextLost())return
- let time=performance.now(),dt=tLast?clamp((time-tLast)/1000,.005,.067):.016,alpha=motion.matches?1:1-Math.exp(-dt*(points.size?34:11))
+ let time=performance.now(),dt=tLast?clamp((time-tLast)/1000,.002,.12):1/60,alpha=motion.matches?1:1-Math.exp(-dt*(points.size?34:11))
  if(tLast&&time-tLast<450)performanceLog.push(time-tLast)
  if(performanceLog.length>100)performanceLog.shift()
  tLast=time
  if(!points.size&&!motion.matches&&mode!==2&&(Math.abs(velocity[0])+Math.abs(velocity[1])>.0003)){
  target.az+=velocity[0]*dt*52;target.el=clamp(target.el+velocity[1]*dt*52,mode===5?-.98:.055,1.55);velocity[0]*=Math.exp(-dt*8);velocity[1]*=Math.exp(-dt*8)}
  let moving=false
+ if(sim&&mode===5){
+  if(pop.open)sim.stop()
+  moving=sim.tick(dt,target.az)
+  const p=sim.player
+  target.x=now.x=p.x;target.z=now.z=p.z;target.y=now.y=p.eye
+  const b=sim.nearest(target.az),button=host.parentNode.querySelector('.interact4')
+  if(button){
+   let label=b?(b.open?'Close ':'Open ')+(b.label==='Study'&&showPuja()?'puja room':b.label.toLowerCase()):''
+   button.hidden=!label
+   if(button.textContent!==label)button.textContent=label
+  }
+  const readout=host.parentNode.querySelector('.level4')
+  if(readout){
+    let name=p.y>=F-.001?'First floor':p.y<.001?'Ground floor':'Stair · '+Math.round(p.y/rise)+' / 18'
+    if(readout.textContent!==name)readout.textContent=name
+  }
+ }
+ if(mode===5&&spread){spread=0;for(let m of house.meta)m.position.y=0}
  let toSpread=mode===3?2.74:0,phase=motion.matches?1:1-Math.exp(-dt*7.8)
  if(Math.abs(toSpread-spread)>.001){
   spread+=phase*(toSpread-spread)
   if(Math.abs(toSpread-spread)<.002)spread=toSpread
-  for(let m of house.meta)if(m.userData.level)m.position.y=m.userData.level*spread
+  for(let m of house.meta)if(m.userData.level)m.position.y=m.userData.level*spread+(sim&&m.scale.y<1?F*(1-m.scale.y):0)
   if(!soft||spread===toSpread)R.shadowMap.needsUpdate=true
   moving=true
  }
@@ -138,16 +165,17 @@ const engine=(()=>{
  light.intensity=T.MathUtils.lerp(lightFrom.power,lightGoal.power,v);sky.intensity=T.MathUtils.lerp(lightFrom.ambient,lightGoal.ambient,v);glow.intensity=T.MathUtils.lerp(lightFrom.glow,lightGoal.glow,v)
  R.shadowMap.needsUpdate=true;moving=true
  }
- if(!quality&&soft&&!motion.matches&&(moving||points.size)){
-  if(dragRatio===1){dragRatio=Math.min(.62,480/screenW/ratio);R.setPixelRatio(ratio*dragRatio)}
+ if(soft&&!motion.matches&&(moving||points.size)){
+  if(dragRatio===1){dragRatio=Math.min(.62,660/screenW/ratio);R.setPixelRatio(ratio*dragRatio)}
   clearTimeout(deferred);deferred=setTimeout(()=>{dragRatio=1;R.setPixelRatio(ratio);R.shadowMap.needsUpdate=true;wake()},270)
  }
  sync()
- let aspect=screenW/screenH,side=(screenW>800||screenH<510)?(screenW>800?340:225)*layoutShift:0
+ if(sim?.flush(spread))R.shadowMap.needsUpdate=true
+ let aspect=screenW/screenH,side=(screenW>800||screenH<510)?(screenW>800?360:265)*layoutShift:0
  let w=now.w*(screenW<740&&current<0?.88:1)*Math.max(1,aspect/(mode===3?1.04:1.47),screenW/(screenW-side)),h=w/aspect
  cam=mode===5?pers:ortho
  if(cam===ortho){
-  let shift=side/screenW*w*.48,v=screenW<=800&&screenH>510?(.012-.147*layoutShift):0
+  let shift=side/screenW*w*.5,v=screenW<=800&&screenH>510?(.012-.145*layoutShift):0
   Object.assign(cam,{left:-w/2+shift,right:w/2+shift,top:h*(.5+v),bottom:-h*(.5-v)})
   cam.position.set(now.x+32*Math.sin(now.az)*Math.cos(now.el),now.y+32*Math.sin(now.el),now.z+32*Math.cos(now.az)*Math.cos(now.el));cam.lookAt(now.x,now.y,now.z)
  }else{
@@ -155,7 +183,16 @@ const engine=(()=>{
   cam.lookAt(now.x-Math.sin(now.az)*Math.cos(now.el),y-Math.sin(now.el),now.z-Math.cos(now.az)*Math.cos(now.el))
  }
  cam.updateProjectionMatrix();cam.updateMatrixWorld()
+ taskLamp.intensity=!project&&roomLight&&(mode===5||!upper)?3.7:0
+ if(cam===pers){
+  cam.clearViewOffset()
+  if(side)cam.setViewOffset(screenW,screenH,side/2,0,screenW,screenH)
+  else if(screenW<=800)cam.setViewOffset(screenW,screenH,0,layoutShift*.14*screenH,screenW,screenH)
+  cam.updateProjectionMatrix()
+ }
  R.render(S,cam);renderCount++
+ const dir=document.querySelector('.needle');if(dir)dir.style.transform='rotate('+(-now.az)+'rad)'
+ 
  pinPositions()
  if(moving)wake()
  else{tLast=0;velocity=[0,0]}
@@ -168,7 +205,7 @@ const engine=(()=>{
  catch(e){console.error(e);host.classList.add('lost')}
  }
  function pinPositions(){
- let boxes=[],mobile=screenW<700
+ let boxes=[],mobile=screenW<=800
  for(let el of pins){
  let i=+el.dataset.id
  let off=!tagged||clean||current>=0||mode===1||mode===4||mode===5||mode===6||(mode!==3&&upper!==(i>=6))
@@ -178,9 +215,10 @@ const engine=(()=>{
  if(i===2&&mode===2)vec.y=0
  vec.project(cam)
  let x=(vec.x+1)*screenW/2,y=(1-vec.y)*screenH/2,width=mobile?60:87
- let rect=[x-width*.5,y-(mobile?44:54),x+width*.5,y+11]
- off=rect[0]<7||rect[2]>screenW-8||rect[1]<(mobile?130:73)||rect[3]>screenH-(mobile?130:70)||boxes.some(b=>rect[0]<b[2]&&rect[2]>b[0]&&rect[1]<b[3]&&rect[3]>b[1])
- if(!off&&mode===0&&now.el<1.25&&i!==2){
+ width=mobile?(i===1?80:71):100;let rect=[x-width*.5,y-(mobile?41:58),x+width*.5,y-(mobile?14:24)]
+ if(mobile&&i===1)y-=4
+ off=rect[0]<7||rect[2]>screenW-8||rect[1]<(mobile?146:82)||rect[3]>screenH-(mobile?146:95)||boxes.some(b=>rect[0]<b[2]&&rect[2]>b[0]&&rect[1]<b[3]&&rect[3]>b[1])
+ if(!off&&i>1&&mode===0&&now.el<1.25&&i!==2){
   const l=new V().fromArray(anchors[i]),d=l.clone().sub(cam.position)
   ray.setFromCamera({x:vec.x,y:vec.y},cam)
   const hits=ray.intersectObjects(house.meta.filter(m=>m.visible&&m.userData.area===-1&&m.userData.kind!=='glass'&&m.userData.level===Number(upper)&&m.userData.flag),false)
@@ -195,7 +233,7 @@ const engine=(()=>{
  const hits=ray.intersectObjects(house.meta.filter(m=>m.visible&&m.userData.area>=0&&m.userData.kind!=='shade'),false)
  return hits.find(h=>mode!==4||h.point.z<=section)?.object.userData.area??-1
  }
- function pan(dx,dy){
+ function pan(dx,dy){if(mode===5&&sim)return;
  let f=target.w/Math.min(screenW,screenH*1.47),cos=Math.cos(target.az),sin=Math.sin(target.az)
  target.x=clamp(target.x-(cos*dx+sin*dy)*f,-7,7)
  target.z=clamp(target.z+(sin*dx-cos*dy)*f,-5.5,5.5)
@@ -228,12 +266,19 @@ const engine=(()=>{
  canvas.onpointercancel=()=>{points.clear();velocity=[0,0];canvas.classList.remove('grabbing')}
  canvas.onpointerup=e=>{
  points.delete(e.pointerId);if(!points.size)canvas.classList.remove('grabbing')
- if(travel<6&&e.button===0&&!points.size&&mode!==5){let id=pressedPin??pickRoom(e);pressedPin=null;if(id>=0&&!clean){focusRoom(id);return}}
+ if(travel<6&&sim&&mode===5&&!points.size&&e.button===0){
+ const rect=canvas.getBoundingClientRect()
+ ray.setFromCamera({x:2*(e.clientX-rect.left)/rect.width-1,y:1-2*(e.clientY-rect.top)/rect.height},cam)
+ const hit=ray.intersectObjects(house.meta.filter(m=>m.visible&&m.userData.kind!=='shade'),false)[0]
+ if(hit&&hit.distance<2.25&&/^door/.test(hit.object.userData.flag))sim.action(target.az,hit?.object.userData.flag)
+ wake()
+ }
+ if(travel<6&&e.button===0&&!points.size&&mode!==5){let id=pressedPin??pickRoom(e);pressedPin=null;if(id>=0&&!clean&&id!==current){focusRoom(id);return}}
  if(performance.now()-start>290)velocity=[0,0];wake()
  }
- canvas.ondblclick=e=>{let i=pickRoom(e);if(i>=0)focusRoom(i,true)}
+ canvas.ondblclick=e=>{if(clean)return;if(mode===5)return;let i=pickRoom(e);if(i>=0)focusRoom(i,true)}
  }
- function homePose(){return {az:.55,el:.66,x:0,y:.85,z:0,w:21.5}}
+ function homePose(){return {az:.53,el:.64,x:0,y:1.03,z:0,w:32.4}}
  function set(to,instant=false){
  velocity=[0,0]
  if('az'in to){to.az=now.az+Math.atan2(Math.sin(to.az-now.az),Math.cos(to.az-now.az))}
@@ -241,19 +286,27 @@ const engine=(()=>{
  }
  function fit(m=0,instant=false){
  let to=homePose()
+ if(sim&&m!==5){sim.stop();sim.reset()}
+ if(!project&&m===5){
+ let q=entryWalk?[2.3,0,7.92,0]:poses[current<0?4:current]
+ entryWalk=false;sim?.place(q)
+ set({x:q[0],y:q[1]+1.58,z:q[2],az:q[3],el:.095,w:current===1?17.8:15.2},true)
+ return
+ }
  if(m===0&&upper)to.y=2.48; if(m===1)Object.assign(to,{el:.43,y:project===1?1.4:2.51,w:22.9})
  if(m===2)Object.assign(to,{el:PI/2-.00001,az:0,w:screenW<800?18.7:24.8})
- if(m===3)Object.assign(to,{el:.36,y:5.22,w:23.7})
+ if(m===3)Object.assign(to,{el:.36,y:5.22,w:25.5})
  if(m===4)Object.assign(to,{el:.22,az:.21,y:2.25,w:22.5})
  if(m===5){
- let a=[[2.82,1.5,4,.03],[2.75,1.54,-1.87,-.81],[1.69,1.57,2.73,.58],[-2.46,1.58,-1.52,.78],[-2.05,1.51,3.84,.68],[1.71,1.54,-1.67,.92],[-2.34,4.72,3.32,.62],[2.42,4.69,-2.05,-.95]][current<0?4:current]
- Object.assign(to,{x:a[0],y:a[1],z:a[2],az:a[3],el:.17,w:15.4});instant=true
+ let a=[[2.82,1.5,4,.03],[3.78,1.54,-1.48,-.09],[1.69,1.57,2.73,.58],[-2.46,1.58,-1.52,.78],[-2.05,1.51,3.84,.68],[1.71,1.54,-1.67,.92],[-2.34,4.72,3.32,.62],[2.42,4.69,-2.05,-.95]][current<0?4:current]
+ Object.assign(to,{x:a[0],y:a[1],z:a[2],az:a[3],el:.17,w:16.4});instant=true
  }else if(current>=0){
- let i=current,[x,y,z]=anchors[i];Object.assign(to,{x,y:i===2?1.17:y,z,az:[.87,.21,.61,.4,.57,.06,.32,.21][i],el:.59,w:i===0?9.25:7.98})
+ let i=current,[x,y,z]=anchors[i];Object.assign(to,{x,y:i===2?1.17:y,z,az:[.87,.21,.61,.4,.57,.06,.32,.21][i],el:.59,w:i===0?9.25:i===1?7.32:7.98})
  }
+ if(!project){if(m===2)to.w=innerWidth<800?24:29;else if(m===3)to.w=34;else if(m===1||m===4)to.w=33;else if(current>=0)to.w=current===1?8.55:11.2}
  set(to,instant)
  }
- function move(k){
+ function move(k){if(sim&&mode===5){sim.pulse(k);wake();return}
  let d=.31,s=Math.sin(target.az),c=Math.cos(target.az),f=(k=='w')-(k=='s'),r=(k=='d')-(k=='a')
  if(mode===5){
  let barrier=(x,z)=>now.y<3?(x<-1.93&&Math.abs(z+1.17)<.22||Math.abs(x-2.08)<.21&&z<-1.31||x>3.63&&Math.abs(z+1.36)<.21||project!==1&&Math.hypot(x,z)<.29):(x<-2&&Math.abs(z+1.17)<.23||Math.abs(x-2.06)<.235&&z<-1.81||Math.abs(x)<1.96&&z>-1.86&&z<2.83)
@@ -265,7 +318,20 @@ const engine=(()=>{
  }
  function orbit(x,y){if(mode===2){pan(x*80,y*80);return}set({az:target.az+x,el:clamp(target.el+y,mode===5?-.98:.055,1.55)})}
  function remember(){saved={...target}}
- function restore(){if(saved){set(saved);saved=null}else fit(mode)}
+ function restore(){if(sim){sim.reset();sim.stop()}if(saved){set(saved);saved=null}else fit(mode)}
+ function pose(){return {...target}}
+ function bookmark(){return saved?{...saved}:null}
+ function setBookmark(v){saved=v}
+ function stop(){points.clear();velocity=[0,0];sim?.stop()}
  function stats(){return {frames:renderCount,ratio,dragRatio,soft,triangles:R?.info.render.triangles,draws:R?.info.render.calls,memory:R?.info.memory,position:{...now},renderer:!!R}}
- return {mount,invalidate,wake,resize,fit,set,pan,zoomBy,move,orbit,remember,restore,stats}
+ function press(k,down){
+ if(!sim||mode!==5)return
+ if(down){sim.keys.add(k);sim.pulse(k)}else sim.keys.delete(k)
+ wake()
+ }
+ window.addEventListener('keyup',e=>press(e.key.toLowerCase(),false))
+ window.addEventListener('blur',()=>{sim?.stop();wake()})
+ function interact(reset=false){if(!sim)return;if(reset){sim.reset();sim.place([2.3,0,7.92]);set({az:0,el:.095},true)}else sim.action(target.az);wake()}
+ return {pose,bookmark,setBookmark,stop,layout:()=>house?.layout,press,interact,mount,invalidate,wake,resize,fit,set,pan,zoomBy,move,orbit,remember,restore,stats}
 })()
+
